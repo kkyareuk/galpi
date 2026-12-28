@@ -59,3 +59,22 @@ test('new chapter remains a recoverable draft until explicitly published',async(
  assert.equal(await w.editorTest.api.saveState(false),true);
  w.location.hash='read/b/c';for(let n=0;n<8;n++)await tick();assert.match(w.document.querySelector('.reader-toc').textContent,/2화/);dom.window.close();
 });
+
+test('only explicit continue restores a saved scroll position after manuscript rendering',async()=>{
+ const {w,dom}=await boot();
+ try{
+  const positions=[];
+  w.scrollTo=(_,y)=>positions.push(y);
+  w.localStorage.setItem('galpi-position-owner-b/c','1790');
+  const go=async action=>{positions.length=0;action();for(let i=0;i<8;i++)await tick()};
+  await go(()=>w.location.hash='read/b/c');
+  assert.ok(w.document.querySelector('.reader-text').textContent.includes('본문'));
+  assert.equal(positions.at(-1),0);
+  await go(()=>w.location.hash='library');
+  await go(()=>w.document.querySelector('#continue-read').click());
+  assert.equal(positions.at(-1),1790);
+  await go(()=>w.location.hash='series/b');
+  await go(()=>w.document.querySelector('[data-read]').click());
+  assert.equal(positions.at(-1),0);
+ }finally{dom.window.close()}
+});
