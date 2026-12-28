@@ -110,19 +110,22 @@ test('Korean midnight, daily vote guard and independent shelf ordering',()=>{
  for(const [mode,first] of [['rating',a],['manual',b],['votes',b]])assert.equal(model.rankBooks([a,b],mode)[0],first);
 });
 
-test('cover gallery preserves the original until saving, and lists all 25 choices including the original 15',async()=>{
+test('cover gallery preserves the original until saving, and lists all 34 choices including the original 25',async()=>{
  const {w,dom,auth,remote}=await boot('series/b');await auth({uid:'owner'});await remote();
  const $=s=>w.document.querySelector(s);
  $('#edit-series').click();$('#browse-jackets').click();
- assert.equal(w.document.querySelectorAll('[data-jacket]').length,25);
+ assert.equal(w.document.querySelectorAll('[data-jacket]').length,34);
  for(const id of ['kuro','varis','levi']){
-  for(let i=0;i<({kuro:12,varis:4,levi:3})[id];i++){
+  for(let i=0;i<({kuro:19,varis:6,levi:3})[id];i++){
    const src=$('[data-jacket="'+id+'-'+i+'"] img').getAttribute('src');
    assert.equal(src,'./covers/'+id+'-'+i+'.jpg');
    assert.ok(fs.statSync(new URL('../dist/'+src,import.meta.url)).size>10000);
   }
  }
- assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-3');
+ assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-12');
+ assert.match($('[data-jacket="kuro-3"]').textContent,/잉크 대소동/);
+ assert.match($('[data-jacket="varis-3"]').textContent,/깃펜 장난/);
+ assert.match($('[data-jacket="varis-5"]').textContent,/반지의 맹세/);
  $('[data-jacket="varis-2"]').click();
  assert.ok($('#jacket-preview img').src.endsWith('varis-2.jpg'));
  $('#modal').close();$('#edit-series').click();
