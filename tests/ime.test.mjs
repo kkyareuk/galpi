@@ -17,7 +17,23 @@ test('paste, compose at the first character, then edit source and title without 
  const $=selector=>root.querySelector(selector),c={title:'1화',text:'',id:'c'},saves=[];
  mountEditor(root,{title:'책',id:'b'},c,{changed:()=>saves.push(c.text),toast:assert.fail});
  await new Promise(resolve=>setImmediate(resolve));
+ const native=$('#source-manuscript');
+ assert.equal(native.hidden,false);
+ for(const prefix of ['','봄']){
+  native.dispatchEvent(new w.CompositionEvent('compositionstart'));
+  for(const part of ['ㅂ','보','봄']){
+   native.value=prefix+part;native.dispatchEvent(new w.InputEvent('input',{isComposing:true}));
+   assert.equal(c.text,prefix);
+  }
+  native.dispatchEvent(new w.CompositionEvent('compositionend',{data:'봄'}));
+ }
+ assert.equal(c.text,'봄봄');
+ assert.deepEqual(saves,['봄','봄봄']);
+ $('#mode-rich').click();
+ await new Promise(resolve=>setImmediate(resolve));
  const rich=$('#rich-manuscript');
+ assert.equal(rich.textContent,'봄봄');
+ saves.length=0;
  assert.equal(rich.querySelector('button'),null);
  const input=(field,isComposing=false)=>field.dispatchEvent(new w.InputEvent('input',{isComposing}));
  w.document.execCommand=(cmd,ui,value)=>{

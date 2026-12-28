@@ -1,4 +1,4 @@
-import {publishedChapters,draftChapters,saveChapterState,liveChapters,groupedSeries,cleanCollection} from './library-model.js';
+import {rankBooks,shelfData,voteDay,voteOnce,publishedChapters,draftChapters,saveChapterState,liveChapters,groupedSeries,cleanCollection} from './library-model.js';
 import {normalizeAppearance,applyPaper,applyMotion,paperPicker,bindPaperPicker} from './appearance.js';
 import {FONT_PRESETS,EFFECTS,cleanMarks,remapMarks,formatText,clearMarks} from './text-tools.js';
 import {mountEditor,manuscriptJob,stepper,bindSteppers,setTypography} from './editor.js';
@@ -11,7 +11,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 const uid = () => crypto.randomUUID();
 const colors = ['sage','midnight','rose','butter','slate','moss'];
 const symbols = ['❧','✦','❀','☾','◇','✧'];
-let books=[], user=null, firebase=null, cloudReady=false, authBusy=false, filter='전체', query='', coupleFilter='전체', page='library', currentBook=null, currentChapter=null, saveTimer, cloudTimer, toastTimer, db, pendingEdit=false, sortMode='recent';
+let books=[], user=null, firebase=null, cloudReady=false, authBusy=false, filter='전체', query='', coupleFilter='전체', page='library', currentBook=null, currentChapter=null, saveTimer, cloudTimer, toastTimer, db, pendingEdit=false, sortMode='rating';
 let offlineOwner=localStorage.getItem('galpi-last-owner');
 let authEpoch=0,explicitLogout=false,writerViewBlocked=false;
 let dirty=new Map(), localWrites=new Set(), cloudWrites=new Set(), syncing=false;
@@ -25,18 +25,10 @@ function toast(message){$('#toast').textContent=message;$('#toast').style.displa
 function status(message){$('#sync-status').textContent=message}
 function openDialog(html){$('#modal').innerHTML=html;$('#modal').showModal();$('#modal').querySelector('[data-close]')?.addEventListener('click',()=>$('#modal').close())}
 // Original jacket illustrations. Uploaded covers always take precedence.
-const scenes={
- sage:'<circle fill="#ffe6a1" cx="143" cy="172" r="39"/><path fill="#789886" d="M0 172Q77 101 200 207V300H0"/><path fill="#376a61" d="M0 232Q99 163 200 181V300H0"/><path fill="#123e42" d="M0 218Q111 213 200 289V300H0"/><path fill="#fff5ca" d="M60 185h20v16H60z"/><path fill="#b8462b" d="m54 186 16-14 16 14z"/>',
- midnight:'<circle cx="145" cy="160" r="30" fill="#ffe8af"/><circle cx="133" cy="150" r="27" fill="#202856"/><path fill="#495990" d="M0 227 38 185 76 223 103 205 200 243V300H0"/><path fill="#111631" d="M0 214h32v-32h12v-30l9-28 8 28v52h16v-10l30-24 30 24v26h27v-19h36v99H0"/><path stroke="#ffce87" stroke-width="4" stroke-dasharray="4 8" d="M88 206h40M88 218h40M48 175h10M20 230h164"/>',
- rose:'<circle fill="#fef4da" cx="93" cy="204" r="71"/><path d="M23 300Q35 202 172 133M81 216Q79 163 29 142M108 181Q161 176 200 204" stroke="#783039" stroke-width="4" fill="none"/><g fill="#d55758"><circle cx="36" cy="143" r="31"/><circle cx="147" cy="143" r="32"/><circle cx="182" cy="121" r="21"/><circle cx="189" cy="202" r="32"/><circle cx="63" cy="169" r="18"/><circle cx="139" cy="252" r="7"/></g>',
- butter:'<circle cx="103" cy="180" r="56" fill="#f26e4f"/><path fill="#2f8caa" d="M0 182H200V300H0z"/><path d="M0 203q45-16 100 0t100 0M0 228q70-13 140 0t90 0M0 265q50-22 100-4t100-4" fill="none" stroke="#fff2c0" stroke-width="3"/><path fill="#fff" d="m72 198 26-55v55zm31-41v41h19z"/><path fill="#163855" d="M68 201h62l-10 10H78z"/>',
- slate:'<path fill="#e8edff" d="M0 233 78 111l64 108 31-34 27 51v64H0"/><path fill="#485886" d="m78 111 9 78-52 99h165v-58l-38-69-29 43z"/><path fill="#26385f" d="m0 247 200-31v84H0"/>',
- moss:'<circle fill="#ffdb9f" cx="100" cy="184" r="59"/>'+Array.from({length:10},(_,i)=>`<path fill="${i%2?'#123932':'#235348'}" d="M${i*25-25} 300l28 -${100+(i*39)%85} 31 185z"/>`).join('')
-};
 function cover(b){
  if(safeImage(b.cover))return `<div class="cover uploaded-cover"><img src="${b.cover}" alt="" loading="lazy"></div>`;
  const color=colors.includes(b.color)?b.color:'sage';
- return `<div class="cover ${color}" aria-hidden="true"><svg viewBox="0 0 200 300" preserveAspectRatio="none">${scenes[color]}</svg><div class="cover-title">${esc(b.title)}</div></div>`;
+ return `<div class="cover ${color}" aria-hidden="true"><div class="cover-title">${esc(b.title)}</div></div>`;
 }
 function actual(){return books.filter(b=>!b.sample)}
 function displayed(){return books}
@@ -91,8 +83,72 @@ auth.onAuthStateChanged(firebase.auth,next=>{void acceptAuth(next).catch(()=>{au
 async function login(){if(!firebase){toast('Google 연결을 준비 중이에요. 잠시 후 다시 눌러 주세요.');return}try{status('Google 로그인 창을 확인해 주세요');const provider=new firebase.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});const result=firebase.signInWithPopup(firebase.auth,provider);void flush();await result}catch(e){status('로그인 미완료 · 설정에서 다시 시도');toast(firebaseError(e))}}
 async function flush(){clearTimeout(saveTimer);saveTimer=null;if(pendingEdit&&currentBook&&currentChapter&&page==='edit'){pendingEdit=false;await saveBook(currentBook,currentChapter);}await Promise.allSettled([...localWrites]);void syncDirty()}
 const adultBadge=c=>c.adult===true?'<span class="adult-badge" aria-label="성인 회차">19</span>':'';
-function card(b){
- return `<button class="book-card" data-book="${esc(b.id)}">${cover(b)}<strong>${esc(b.title)}</strong><span class="byline">${esc(b.couple)} · ${esc(b.au)}</span><span class="byline">${aiBadge(b)} ${publishedChapters(b).length}화 · ${esc(b.status)}</span></button>`;
+function card(b,i){
+ const {score,votes}=shelfData(b);
+ return `<article class="novel" data-id="${esc(b.id)}"><button class="book-card" data-book="${esc(b.id)}">${cover(b)}
+ ${['rating','votes'].includes(sortMode)?`<b class="rank">${i+1}</b>`:''}
+ <strong>${esc(b.title)}</strong><span class="byline">${esc(b.couple)} · ${publishedChapters(b).length}화</span>
+ <span class="numbers"><b>★ ${score||'—'}</b> ♥ ${votes} ${aiBadge(b)}</span></button>
+ ${sortMode==='manual'?`<div class="ordering"><button aria-label="앞으로" data-step="-1">←</button><button class="grip" aria-label="드래그로 순서 변경">⠿</button><button aria-label="뒤로" data-step="1">→</button></div>`:''}</article>`;
+}
+function bindOrder(list,draw){
+ const grid=$('.books'),items=[...grid.children];
+ async function move(from,to){
+  if(from===to||to<0||to>=list.length||!requireWriter())return;
+  const all=rankBooks(displayed(),'manual'),subset=new Set(list),next=list.slice();
+  next.splice(to,0,...next.splice(from,1));
+  const reordered=all.map(b=>subset.has(b)?next.shift():b);
+  const writes=[];
+  reordered.forEach((b,i)=>{if(b.shelfOrder!==i){b.shelfOrder=i;writes.push(saveBook(b))}});
+  draw();await Promise.all(writes);
+ }
+ items.forEach((item,i)=>{
+  const grip=item.querySelector('.grip');if(!grip)return;
+  item.querySelectorAll('[data-step]').forEach(btn=>{
+   const j=i+Number(btn.dataset.step);btn.disabled=j<0||j>=list.length;btn.onclick=()=>move(i,j)
+  });
+  grip.onpointerdown=e=>{
+   if(e.button!==0)return;
+   e.preventDefault();
+   const x=e.clientX,y=e.clientY,id=e.pointerId;
+   const bounds=items.map(el=>el.getBoundingClientRect());
+   const listeners=new AbortController(),opts={signal:listeners.signal};
+   let to=i;
+   item.classList.add('dragging');
+   const targetAt=ev=>bounds.findIndex(r=>ev.clientX>=r.left&&ev.clientX<=r.right&&ev.clientY>=r.top&&ev.clientY<=r.bottom);
+   window.addEventListener('pointermove',ev=>{
+    if(ev.pointerId!==id)return;
+    item.style.transform='translate('+(ev.clientX-x)+'px,'+(ev.clientY-y)+'px)';
+    items[to]?.classList.remove('target');to=targetAt(ev);
+    if(to!==i)items[to]?.classList.add('target');
+   },opts);
+   const stop=()=>{listeners.abort();item.style.transform='';item.classList.remove('dragging');items[to]?.classList.remove('target')};
+   window.addEventListener('pointerup',ev=>{
+    if(ev.pointerId!==id)return;
+    stop();move(i,targetAt(ev));
+   },opts);
+   window.addEventListener('pointercancel',stop,opts);
+   window.addEventListener('blur',stop,opts);
+  };
+ });
+}
+function bindFeedback(b){
+ const box=$('#feedback');if(!box)return;
+ function update(){
+  const {score,votes,lastVote}=shelfData(b),done=lastVote===voteDay();
+  box.innerHTML=`<div role="group" aria-label="내 평점"><span>내 평점</span>${[1,2,3,4,5].map(n=>`<button data-score="${n}" aria-pressed="${score===n}" aria-label="${n}점" class="${score>=n?'lit':''}">★</button>`).join('')}</div>
+  <button id="vote" aria-pressed="${done}" title="한국 시간 자정에 다시 투표할 수 있어요">♥ ${done?'투표 완료':'오늘 투표'} · ${votes}</button>`;
+  box.querySelectorAll('[data-score]').forEach(el=>el.onclick=()=>{
+   if(!requireWriter())return;
+   b.score=score===+el.dataset.score?0:+el.dataset.score;update();void saveBook(b)
+  });
+  $('#vote').onclick=()=>{
+   if(!requireWriter())return;
+   if(!voteOnce(b))return toast('오늘 이미 투표했어요. 한국 시간 자정부터 다시 투표할 수 있어요.');
+   update();void saveBook(b)
+  };
+ }
+ update();
 }
 const glyph=path=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
 let shelfTab='all';
@@ -102,6 +158,8 @@ let resumeTarget=null;
 const shelfOwner=()=>user?.uid||offlineOwner||'guest';
 const positionKey=key=>'galpi-position-'+shelfOwner()+'-'+key;
 function library(){
+ const prefKey='galpi-sort-'+shelfOwner();
+ sortMode=localStorage.getItem(prefKey)||'rating';
  const all=displayed(),last=localStorage.getItem('galpi-last-'+shelfOwner());
  const [,bid,cid]=(last||'').split('/');
  const book=all.find(b=>b.id===bid),chapter=book&&publishedChapters(book).find(c=>c.id===cid);
@@ -111,7 +169,7 @@ function library(){
  const options=(values,current)=>values.map(v=>`<option ${current===v?'selected':''}>${esc(v)}</option>`).join('');
  const groups=groupedSeries(actual());
  if(!all.length)shelfTab='all';
- const active=query||filter!=='전체'||coupleFilter!=='전체';
+ const active=query||filter!=='전체';
  const recent=book&&chapter?book:null;
  $('#app').innerHTML=`<div class="shelf-bar">
  <div class="tabs"><button data-shelf="all">모든 책</button>${all.length?`<button data-shelf="groups">책장</button><button data-shelf="finished">완결</button>`:''}</div>
@@ -123,8 +181,10 @@ function library(){
  <label>커플링<select id="pair-filter">${options(pairs,coupleFilter)}</select></label>
  <button class="text-btn" id="reset-search">초기화</button></div>
  <div id="titles">
+ <div class="pair-strip">${pairs.map(p=>`<button data-pair="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+ <section id="spotlight" aria-label="작품 둘러보기"></section>
  ${recent?`<button id="continue-read" class="resume">${cover(book)}<div><small>이어서 읽기</small><strong>${esc(book.title)}</strong><span>${adultBadge(chapter)} ${esc(chapter.title)}</span></div>${glyph('M9 5l7 7-7 7')}</button>`:''}
- <div class="section-heading"><h2 id="shelf-label"></h2><select id="sort" aria-label="정렬"><option value="recent">최근 수정순</option><option value="title">제목순</option></select></div>
+ <div class="section-heading"><h2 id="shelf-label"></h2><select id="sort" aria-label="정렬"><option value="rating">평점순</option><option value="votes">투표순</option><option value="manual">직접 배치</option><option value="title">제목순</option></select></div>
  <div class="books"></div></div><div id="collections" hidden><div class="section-heading"><h2>책장 <span class="count">${groups.length}</span></h2><button id="new-collection" class="btn small">＋ 묶음 만들기</button></div>${collectionShelf()||'<p class="empty">시리즈 두 편 이상을 묶어 책장을 만들어 보세요.</p>'}</div>`:
  `<section class="first-book"><svg viewBox="0 0 300 170" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
  <path fill="var(--paper)" d="M27 109 158 86l102 17v26l-127 26-106-19z"/><path d="m27 109 106 19 127-25m-127 25v27m-99-39 90 16m-90-10 90 16m-90-10 90 16"/>
@@ -151,8 +211,8 @@ function library(){
  $$('[data-collection]').forEach(el=>el.onclick=()=>collectionForm(el.dataset.collection));
  function draw(){
   const term=query.trim().toLowerCase();
-  const list=all.filter(b=>(shelfTab!=='finished'||b.status==='완결')&&(filter==='전체'||b.au===filter)&&(coupleFilter==='전체'||b.couple===coupleFilter)&&[b.title,b.couple,b.au,b.description].join(' ').toLowerCase().includes(term));
-  list.sort((a,b)=>sortMode==='title'?a.title.localeCompare(b.title,'ko'):b.updated-a.updated);
+  let list=all.filter(b=>(shelfTab!=='finished'||b.status==='완결')&&(filter==='전체'||b.au===filter)&&(coupleFilter==='전체'||b.couple===coupleFilter)&&[b.title,b.couple,b.au,b.description].join(' ').toLowerCase().includes(term));
+  list=rankBooks(list,sortMode);
   const grouped=shelfTab==='groups',limited=term||filter!=='전체'||coupleFilter!=='전체';
   $$('[data-shelf]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.shelf===shelfTab)));
   $('#find').setAttribute('aria-expanded',String(!$('#criteria').hidden));
@@ -160,13 +220,33 @@ function library(){
   $('#collections').hidden=!grouped;
   if(grouped)return;
   if(recent)$('#continue-read').hidden=!!limited||shelfTab!=='all';
-  $('#shelf-label').innerHTML=(limited?'검색 결과':shelfTab==='finished'?'완결작':'소장 작품')+' <span class="count">'+list.length+'</span>';
+  $('#shelf-label').innerHTML=(term?'검색 결과':shelfTab==='finished'?'완결작':coupleFilter!=='전체'?esc(coupleFilter):sortMode==='manual'?'내 순서':'전체 작품')+' <span class="count">'+list.length+'</span>';
+  $$('[data-pair]').forEach(el=>{
+   el.setAttribute('aria-pressed',String(el.dataset.pair===coupleFilter));
+   el.onclick=()=>{coupleFilter=$('#pair-filter').value=el.dataset.pair;draw()};
+  });
+  const feature=$('#spotlight');
+  feature.hidden=!list.length||sortMode==='manual'||!!term;
+  let pos=0;
+  function show(){
+   const b=list[pos];
+   feature.className='hero '+(colors.includes(b.color)?b.color:'sage');
+   feature.innerHTML=`<button class="feature-book"><div class="feature-copy"><small>${esc(b.couple)}　/　${esc(b.au)}</small>
+   <strong>${esc(b.title)}</strong><span>${esc(b.description||b.status+' · '+publishedChapters(b).length+'화')}</span>
+   <b>작품 보기　→</b></div>${cover(b)}</button>
+   ${list.length>1?`<div class="slider"><button aria-label="이전 작품">‹</button>${pos+1} / ${list.length}<button aria-label="다음 작품">›</button></div>`:''}`;
+   feature.querySelector('.feature-book').onclick=()=>location.hash='series/'+b.id;
+   feature.querySelectorAll('.slider button').forEach((btn,i)=>btn.onclick=()=>{pos=(pos+list.length+(i?1:-1))%list.length;show()});
+  }
+  if(!feature.hidden)show();
+  else feature.replaceChildren();
   $('.books').innerHTML=list.map(card).join('')||'<div class="empty">조건에 맞는 시리즈가 없어요. <button class="btn small" id="clear-search">전체 보기</button></div>';
   bindBooks();
+  if(sortMode==='manual'&&list.length)bindOrder(list,draw);
   $('#clear-search')?.addEventListener('click',()=>{reset();shelfTab='all';draw();$('#find').focus()});
  }
  $('#sort').value=sortMode;
- $('#sort').onchange=e=>{sortMode=e.target.value;draw()};
+ $('#sort').onchange=e=>{sortMode=e.target.value;localStorage.setItem(prefKey,sortMode);draw()};
  $('#search').oninput=e=>{query=e.target.value;draw()};
  $('#au-filter').onchange=e=>{filter=e.target.value;draw()};
  $('#pair-filter').onchange=e=>{coupleFilter=e.target.value;draw()};
@@ -181,12 +261,12 @@ function newSeries(){seriesForm(null)}
 function seriesForm(existing){
  if(!requireWriter())return;
  let coverData=existing?.cover||'',imagePending=null;
- const b=existing||{title:'',couple:'크로네리',au:'원작',description:'',color:'slate',status:'연재 중'};
- openDialog(`<h2>${existing?'시리즈 수정':'시리즈 만들기'}</h2><form id="series-form" class="series-form"><label class="field">제목<input name="title" required maxlength="80" value="${esc(b.title)}" placeholder="시리즈 제목"></label><div class="form-columns"><div><label class="field">AU · 세계관<select id="au-choice">${orderedAUs(['현대 AU','해리포터 AU','캠퍼스 AU',b.au,...actual().map(b=>b.au)]).map(a=>`<option value="${esc(a)}" ${a===b.au?'selected':''}>${esc(a)}</option>`).join('')}<option value="__custom">새 AU 직접 입력…</option></select></label><label class="field" id="custom-au-field" hidden>새 AU 이름<input id="custom-au" name="au" maxlength="50" value="${esc(b.au)}" required></label></div><label class="field">커플링<input name="couple" required maxlength="50" value="${esc(b.couple)}"></label></div><label class="field">소개<textarea name="description" maxlength="500" placeholder="작품 소개 (선택)">${esc(b.description)}</textarea></label><div class="cover-upload"><img id="cover-preview" alt="표지 미리보기" ${coverData?'src="'+coverData+'"':'hidden'}><div><label class="field">표지 이미지<input id="cover-file" type="file" accept="image/jpeg,image/png,image/webp"></label><small>JPG · PNG · WebP, 최대 15MB. 저장 시 자동 축소됩니다.</small><button class="text-btn" type="button" id="remove-cover">이미지 제거</button></div></div><div class="form-columns"><label class="field">기본 표지 색<select name="color">${colors.map((color,i)=>'<option value="'+color+'" '+(color===b.color?'selected':'')+'>'+['그린','네이비','핑크','베이지','그레이','딥그린'][i]+'</option>').join('')}</select></label><label class="field">연재 상태<select name="status">${['연재 중','완결','잠시 쉬는 중'].map(s=>'<option '+(s===b.status?'selected':'')+'>'+s+'</option>').join('')}</select></label></div>${aiSwitch(b.ai)}<div class="dialog-actions"><button type="button" class="btn" data-close>취소</button><button class="btn primary" id="save-series">${existing?'저장':'만들기'}</button></div></form>`);
+ const b=existing||{title:'',couple:'크로네리',au:'원작',description:'',color:colors[(books.length+1)%colors.length],status:'연재 중'};
+ openDialog(`<h2>${existing?'시리즈 수정':'시리즈 만들기'}</h2><form id="series-form" class="series-form"><label class="field">제목<input name="title" required maxlength="80" value="${esc(b.title)}" placeholder="시리즈 제목"></label><div class="form-columns"><div><label class="field">AU · 세계관<select id="au-choice">${orderedAUs(['현대 AU','해리포터 AU','캠퍼스 AU',b.au,...actual().map(b=>b.au)]).map(a=>`<option value="${esc(a)}" ${a===b.au?'selected':''}>${esc(a)}</option>`).join('')}<option value="__custom">새 AU 직접 입력…</option></select></label><label class="field" id="custom-au-field" hidden>새 AU 이름<input id="custom-au" name="au" maxlength="50" value="${esc(b.au)}" required></label></div><label class="field">커플링<input name="couple" required maxlength="50" value="${esc(b.couple)}"></label></div><label class="field">소개<textarea name="description" maxlength="500" placeholder="작품 소개 (선택)">${esc(b.description)}</textarea></label><div class="cover-upload"><img id="cover-preview" alt="표지 미리보기" ${coverData?'src="'+coverData+'"':'hidden'}><div><label class="field">표지 이미지<input id="cover-file" type="file" accept="image/jpeg,image/png,image/webp"></label><small>JPG · PNG · WebP, 최대 15MB. 저장 시 자동 축소됩니다.</small><button class="text-btn" type="button" id="remove-cover">이미지 제거</button></div></div><div class="form-columns"><label class="field">기본 일러스트<select name="color">${colors.map((color,i)=>'<option value="'+color+'" '+(color===b.color?'selected':'')+'>'+['노을의 역','달빛 정원','장미','항해','밤거리','숲속의 집'][i]+'</option>').join('')}</select></label><label class="field">연재 상태<select name="status">${['연재 중','완결','잠시 쉬는 중'].map(s=>'<option '+(s===b.status?'selected':'')+'>'+s+'</option>').join('')}</select></label></div>${aiSwitch(b.ai)}<div class="dialog-actions"><button type="button" class="btn" data-close>취소</button><button class="btn primary" id="save-series">${existing?'저장':'만들기'}</button></div></form>`);
  $('#au-choice').onchange=e=>{const custom=e.target.value==='__custom';$('#custom-au-field').hidden=!custom;$('#custom-au').value=custom?'':e.target.value;if(custom)$('#custom-au').focus()};
  $('#cover-file').onchange=e=>{const file=e.target.files[0];if(!file)return;const saveButton=$('#save-series'),previewImage=$('#cover-preview');saveButton.disabled=true;imagePending=imageData(file).then(data=>{coverData=data;previewImage.src=data;previewImage.hidden=false}).catch(e=>toast(e.message)).finally(()=>{saveButton.disabled=false;imagePending=null})};
  $('#remove-cover').onclick=()=>{if(imagePending)return;coverData='';$('#cover-file').value='';$('#cover-preview').hidden=true};
- $('#series-form').onsubmit=async e=>{e.preventDefault();if(imagePending)await imagePending;const data=Object.fromEntries(new FormData(e.target));for(const k of ['title','couple','au'])if(!data[k].trim())return toast('제목, AU, 커플링을 입력해 주세요.');const saved=existing||{id:uid(),chapters:[],symbol:'❧'};Object.assign(saved,data,{cover:coverData,ai:data.ai==='on'});if(!existing)books.push(saved);await saveBook(saved);$('#modal').close();if(existing)series(saved);else location.hash='series/'+saved.id};
+ $('#series-form').onsubmit=async e=>{e.preventDefault();if(imagePending)await imagePending;const data=Object.fromEntries(new FormData(e.target));for(const k of ['title','couple','au'])if(!data[k].trim())return toast('제목, AU, 커플링을 입력해 주세요.');const saved=existing||{id:uid(),chapters:[],symbol:'❧'};Object.assign(saved,data,{couple:data.couple.trim(),cover:coverData,ai:data.ai==='on'});if(!existing)books.push(saved);await saveBook(saved);$('#modal').close();if(existing)series(saved);else location.hash='series/'+saved.id};
 }
 function series(b){
  const episodes=publishedChapters(b),drafts=draftChapters(b);
@@ -203,9 +283,11 @@ function series(b){
  <p>${esc(b.status)} · 총 ${episodes.length}화</p>
  ${b.description?`<p class="intro">${esc(b.description)}</p>`:''}</div>
  <div class="series-actions"><button class="btn primary" id="start-read" ${episodes.length?'':'hidden'}>첫 화부터 읽기</button>${!b.sample?'<button class="btn" id="add-chapter">＋ 회차 쓰기</button>':''}</div></section>
+ ${b.sample?'':'<div id="feedback"></div>'}
  <div class="tabs"><button data-list="published">회차 <span>${episodes.length}</span></button>${!b.sample?`<button data-list="draft">임시저장 <span>${drafts.length}</span></button><button id="manage-episodes" aria-pressed="false">관리</button>`:''}</div>
  <div id="episodes">${rows(episodes,false)||'<p class="empty">서재에 올린 회차가 아직 없어요.</p>'}</div>
  <div id="drafts" hidden>${rows(drafts,true)||'<p class="empty">임시저장한 회차가 없어요.</p>'}</div>`;
+ bindFeedback(b);
  const manage=$('#manage-episodes');
  if(manage)manage.onclick=()=>{
   const active=manage.getAttribute('aria-pressed')!=='true';
@@ -247,16 +329,13 @@ function applyPrefs(){
  localStorage.setItem('galpi-prefs',JSON.stringify(prefs));
 }
 function worlds(){
- const all=displayed(),pairs=['전체',...new Set(all.map(b=>b.couple))];
- if(!pairs.includes(coupleFilter))coupleFilter='전체';
- const matches=all.filter(b=>coupleFilter==='전체'||b.couple===coupleFilter);
- $('#app').innerHTML=`<div class="page-heading"><h1>세계관</h1><label>커플링 <select id="world-couple" aria-label="커플링 선택">${pairs.map(p=>`<option ${p===coupleFilter?'selected':''}>${esc(p)}</option>`).join('')}</select></label></div>
- <div class="world-grid">${orderedAUs(matches.map(b=>b.au)).map(au=>{
-  const titles=matches.filter(b=>b.au===au);
-  return titles.length?`<button class="world" data-au="${esc(au)}"><div class="stack">${titles.slice(0,3).map(cover).join('')}</div><div><strong>${esc(au)}</strong><small>작품 ${titles.length}개</small></div>›</button>`:'';
- }).join('')||'<p class="empty">시리즈에 지정한 AU가 여기에 모여요. <a href="#writing">집필실 열기 →</a></p>'}</div>`;
- $('#world-couple').onchange=e=>{coupleFilter=e.target.value;worlds()};
- $$('[data-au]').forEach(el=>el.onclick=()=>{filter=el.dataset.au;query='';shelfTab='all';location.hash='library'});
+ const all=rankBooks(displayed(),'rating'),pairs=[...new Set(all.map(b=>b.couple))];
+ $('#app').innerHTML=`<div class="page-heading"><h1>커플링</h1></div>
+ <div class="world-grid">${pairs.map(pair=>{
+  const titles=all.filter(b=>b.couple===pair);
+  return `<button class="world" data-couple="${esc(pair)}"><div class="stack">${titles.slice(0,3).map(cover).join('')}</div><div><strong>${esc(pair)}</strong><small>작품 ${titles.length}개</small></div>›</button>`;
+ }).join('')||'<p class="empty">시리즈에 지정한 커플링이 여기에 모여요. <a href="#writing">집필실 열기 →</a></p>'}</div>`;
+ $$('[data-couple]').forEach(el=>el.onclick=()=>{filter='전체';coupleFilter=el.dataset.couple;query='';shelfTab='all';location.hash='library'});
 }
 function writing(){
  const list=actual(),drafts=list.flatMap(b=>draftChapters(b).map(c=>({b,c}))).sort((a,b)=>b.c.updated-a.c.updated);
@@ -288,7 +367,7 @@ function paperSettings(){
  openDialog('<h2>종이 질감</h2>'+paperPicker(prefs.paper)+'<p>선택한 종이를 읽기와 편집에 함께 적용합니다.</p><div class="dialog-actions"><button class="btn primary" data-close>닫기</button></div>');
  $('#modal .paper-picker').open=true;bindPaperPicker($('#modal'),prefs,applyPrefs);
 }
-function settings(){openDialog(`<h2>설정</h2>${paperPicker(prefs.paper)}<p>갈피 v0.9.1 · 개인 서재</p><button class="btn small" id="check-update">업데이트 확인</button><p>${user?'Google 계정: '+esc(user.email):'기기에 보관된 원고를 읽고 있습니다. 작성·수정할 때는 Google 로그인이 필요합니다.'}</p><div class="notice">${user?'내 계정의 원고만 불러옵니다. 화면 위에서 클라우드 저장 상태를 확인할 수 있어요.':'마지막으로 열었던 서재를 이 기기에서 바로 읽습니다. 로그인 전에 쓴 원고는 기기 보관 원고 확인에서 백업할 수 있습니다.'}</div><div class="actions"><button class="btn" id="google-action">${user?'로그아웃':'Google로 로그인'}</button><button class="btn" id="storage-check">기기 보관 원고 확인</button><button class="btn" id="backup">원고 백업</button><button class="btn" id="restore">백업 가져오기</button></div><p style="margin-top:20px">회차당 최대 18만 자 · 자동 저장 0.6초<br>책갈피와 읽기 위치, 글꼴 설정은 이 기기에 보관합니다.</p><p><a href="fonts/LICENSE-KoPub.md" target="_blank">KoPubWorld 서체 이용 약관</a> · 문화체육관광부 / 한국출판인회의</p><div class="dialog-actions"><button class="btn primary" data-close>닫기</button></div>`);bindPaperPicker($('#modal'),prefs,applyPrefs);$('#check-update').onclick=async()=>{await flush();await checkForUpdate(toast)};$('#google-action').onclick=async()=>{if(!user){await login();$('#modal').close();return}await flush();if(user){if(dirty.size&&!confirm('아직 클라우드에 저장되지 않은 원고가 있어요. 기기에는 보관됩니다. 로그아웃할까요?'))return;explicitLogout=true;localStorage.removeItem('galpi-last-owner');await firebase.signOut(firebase.auth)}else await login();$('#modal').close()};$('#storage-check').onclick=inspectStoredBooks;$('#backup').onclick=()=>exportBooks();$('#restore').onclick=()=>{if(!requireWriter())return;const input=document.createElement('input');input.type='file';input.accept='.json';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>30000000)throw Error();const data=JSON.parse(await file.text());if(data.format!=='galpi'||!Array.isArray(data.books))throw Error();const groupIds=new Map();const clean=data.books.map(b=>{if(typeof b.title!=='string'||typeof b.couple!=='string'||typeof b.au!=='string'||!Array.isArray(b.chapters))throw Error();const collection=cleanCollection(b.collection);if(collection){if(!groupIds.has(collection.id))groupIds.set(collection.id,uid());collection.id=groupIds.get(collection.id)}return {collection,id:uid(),title:b.title.slice(0,80),couple:b.couple.slice(0,50),au:b.au.slice(0,50),description:String(b.description||'').slice(0,500),ai:b.ai===true,cover:safeImage(b.cover),characters:Array.isArray(b.characters)?b.characters.slice(0,6).filter(p=>/^[a-zA-Z0-9-]+$/.test(p.id)).map(p=>({id:p.id,name:String(p.name||'인물').slice(0,30),photo:safeImage(p.photo)})):[],color:colors.includes(b.color)?b.color:'sage',symbol:symbols.includes(b.symbol)?b.symbol:'❧',status:['연재 중','완결','잠시 쉬는 중'].includes(b.status)?b.status:'연재 중',updated:Date.now(),chapters:b.chapters.map(c=>{if(typeof c.text!=='string'||c.text.length>180000||typeof c.title!=='string')throw Error();return {draft:c.draft===true,adult:c.adult===true,deleted:c.deleted===true,id:uid(),title:c.title.slice(0,100),text:c.text,font:FONT_PRESETS[c.font]?c.font:'serif',marks:cleanMarks(c.marks,c.text.length),layout:typography(c.layout),width:[640,800,1000].includes(c.width)?c.width:800,padding:Math.max(16,Math.min(120,Number(c.padding)||60)),align:['left','center','right'].includes(c.align)?c.align:'left',updated:Date.now()}})}});for(const b of clean){books.push(b);await saveBook(b);for(const c of b.chapters)if(user)recordDirty(b,c)}await syncDirty();$('#modal').close();route();toast(clean.length+'개 시리즈를 새 사본으로 가져왔어요.')}catch{toast('갈피 백업 파일인지 확인해 주세요. 회차는 최대 18만 자입니다.')}};input.click()}}
+function settings(){openDialog(`<h2>설정</h2>${paperPicker(prefs.paper)}<p>갈피 v0.10.0 · 개인 서재</p><button class="btn small" id="check-update">업데이트 확인</button><p>${user?'Google 계정: '+esc(user.email):'기기에 보관된 원고를 읽고 있습니다. 작성·수정할 때는 Google 로그인이 필요합니다.'}</p><div class="notice">${user?'내 계정의 원고만 불러옵니다. 화면 위에서 클라우드 저장 상태를 확인할 수 있어요.':'마지막으로 열었던 서재를 이 기기에서 바로 읽습니다. 로그인 전에 쓴 원고는 기기 보관 원고 확인에서 백업할 수 있습니다.'}</div><div class="actions"><button class="btn" id="google-action">${user?'로그아웃':'Google로 로그인'}</button><button class="btn" id="storage-check">기기 보관 원고 확인</button><button class="btn" id="backup">원고 백업</button><button class="btn" id="restore">백업 가져오기</button></div><p style="margin-top:20px">회차당 최대 18만 자 · 자동 저장 0.6초<br>책갈피와 읽기 위치, 글꼴 설정은 이 기기에 보관합니다.</p><p><a href="fonts/LICENSE-KoPub.md" target="_blank">KoPubWorld 서체 이용 약관</a> · 문화체육관광부 / 한국출판인회의</p><div class="dialog-actions"><button class="btn primary" data-close>닫기</button></div>`);bindPaperPicker($('#modal'),prefs,applyPrefs);$('#check-update').onclick=async()=>{await flush();await checkForUpdate(toast)};$('#google-action').onclick=async()=>{if(!user){await login();$('#modal').close();return}await flush();if(user){if(dirty.size&&!confirm('아직 클라우드에 저장되지 않은 원고가 있어요. 기기에는 보관됩니다. 로그아웃할까요?'))return;explicitLogout=true;localStorage.removeItem('galpi-last-owner');await firebase.signOut(firebase.auth)}else await login();$('#modal').close()};$('#storage-check').onclick=inspectStoredBooks;$('#backup').onclick=()=>exportBooks();$('#restore').onclick=()=>{if(!requireWriter())return;const input=document.createElement('input');input.type='file';input.accept='.json';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>30000000)throw Error();const data=JSON.parse(await file.text());if(data.format!=='galpi'||!Array.isArray(data.books))throw Error();const groupIds=new Map();const clean=data.books.map(b=>{if(typeof b.title!=='string'||typeof b.couple!=='string'||typeof b.au!=='string'||!Array.isArray(b.chapters))throw Error();const collection=cleanCollection(b.collection);if(collection){if(!groupIds.has(collection.id))groupIds.set(collection.id,uid());collection.id=groupIds.get(collection.id)}return {...shelfData(b),collection,id:uid(),title:b.title.slice(0,80),couple:b.couple.slice(0,50),au:b.au.slice(0,50),description:String(b.description||'').slice(0,500),ai:b.ai===true,cover:safeImage(b.cover),characters:Array.isArray(b.characters)?b.characters.slice(0,6).filter(p=>/^[a-zA-Z0-9-]+$/.test(p.id)).map(p=>({id:p.id,name:String(p.name||'인물').slice(0,30),photo:safeImage(p.photo)})):[],color:colors.includes(b.color)?b.color:'sage',symbol:symbols.includes(b.symbol)?b.symbol:'❧',status:['연재 중','완결','잠시 쉬는 중'].includes(b.status)?b.status:'연재 중',updated:Date.now(),chapters:b.chapters.map(c=>{if(typeof c.text!=='string'||c.text.length>180000||typeof c.title!=='string')throw Error();return {draft:c.draft===true,adult:c.adult===true,deleted:c.deleted===true,id:uid(),title:c.title.slice(0,100),text:c.text,font:FONT_PRESETS[c.font]?c.font:'serif',marks:cleanMarks(c.marks,c.text.length),layout:typography(c.layout),width:[640,800,1000].includes(c.width)?c.width:800,padding:Math.max(16,Math.min(120,Number(c.padding)||60)),align:['left','center','right'].includes(c.align)?c.align:'left',updated:Date.now()}})}});for(const b of clean){books.push(b);await saveBook(b);for(const c of b.chapters)if(user)recordDirty(b,c)}await syncDirty();$('#modal').close();route();toast(clean.length+'개 시리즈를 새 사본으로 가져왔어요.')}catch{toast('갈피 백업 파일인지 확인해 주세요. 회차는 최대 18만 자입니다.')}};input.click()}}
 let routeSequence=0;
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 async function route(){commitPosition();writerViewBlocked=false;const seq=++routeSequence;await flush();if(seq!==routeSequence)return;const [next,bid,cid]=location.hash.slice(1).split('/');const resume=resumeTarget===location.hash.slice(1);resumeTarget=null;page=next||'library';document.body.dataset.page=page;currentBook=displayed().find(b=>b.id===bid);currentChapter=liveChapters(currentBook||{chapters:[]}).find(c=>c.id===cid);document.body.classList.toggle('reading',page==='read');applyPrefs();document.body.classList.toggle('editing',page==='edit');$$('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===page||a.dataset.nav==='library'&&['series','read'].includes(page)||a.dataset.nav==='writing'&&page==='edit'));scrollTo(0,0);if(['series','read','edit'].includes(page)&&(!currentBook||(page!=='series'&&!currentChapter))){$('#app').innerHTML='<div class="empty">이 이야기를 찾을 수 없어요.<br><a href="#library">서재로 돌아가기 →</a></div>';return}if(page==='series')series(currentBook);else if(page==='edit')edit(currentBook,currentChapter);else if(page==='read')read(currentBook,currentChapter,resume?Number(localStorage.getItem(positionKey(bid+'/'+cid)))||0:0);else if(page==='worlds')worlds();else if(page==='writing')writing();else if(page==='bookmarks')bookmarks();else if(page==='practice')practice();else library()}

@@ -52,10 +52,16 @@ test('switching Google accounts cannot carry the previous account library into t
 test('new chapter remains a recoverable draft until explicitly published',async()=>{
  const {w,dom,auth}=await boot('series/b');await auth({uid:'owner',displayName:'작성자'});
  w.document.querySelector('#add-chapter').click();for(let n=0;n<12;n++)await tick();
- const {b,c,api}=w.editorTest;assert.equal(c.draft,true);c.text='임시 원고';await api.saveState(true);
+ const {b,c,api}=w.editorTest;assert.equal(c.draft,true);c.text='봄봄';await api.saveState(true);
+ const saved=await new Promise((resolve,reject)=>{
+  const request=w.indexedDB.open('galpi-library',2);
+  request.onsuccess=()=>{const db=request.result,r=db.transaction('books').objectStore('books').get('owner:b');
+   r.onsuccess=()=>{resolve(r.result.book.chapters.find(ch=>ch.id===c.id));db.close()};r.onerror=()=>reject(r.error)};
+ });
+ assert.equal(saved.text,'봄봄');
  w.location.hash='series/b';for(let n=0;n<8;n++)await tick();assert.match(w.document.querySelector('#app').textContent,/임시저장/);
  w.location.hash='read/b/c';for(let n=0;n<8;n++)await tick();assert.doesNotMatch(w.document.querySelector('.reader-toc').textContent,/2화/);
- w.location.hash='edit/b/'+c.id;for(let n=0;n<8;n++)await tick();assert.equal(w.editorTest.c.text,'임시 원고');
+ w.location.hash='edit/b/'+c.id;for(let n=0;n<8;n++)await tick();assert.equal(w.editorTest.c.text,'봄봄');
  assert.equal(await w.editorTest.api.saveState(false),true);
  w.location.hash='read/b/c';for(let n=0;n<8;n++)await tick();assert.match(w.document.querySelector('.reader-toc').textContent,/2화/);dom.window.close();
 });
@@ -77,4 +83,29 @@ test('only explicit continue restores a saved scroll position after manuscript r
   await go(()=>w.document.querySelector('[data-read]').click());
   assert.equal(positions.at(-1),0);
  }finally{dom.window.close()}
+});
+
+test('pair navigation, rating and daily vote survive reopening the book',async()=>{
+ const {w,dom,auth,remote}=await boot('worlds');await auth({uid:'owner'});await remote();
+ const $=s=>w.document.querySelector(s);
+ const settle=async()=>{for(let i=0;i<9;i++)await tick()};
+ assert.equal($('[data-couple]').dataset.couple,'크로네리');
+ $('[data-couple]').click();await settle();
+ assert.equal($('#sort').value,'rating');
+ $('.book-card').click();await settle();
+ $('[data-score="4"]').click();$('#vote').click();$('#vote').click();await settle();
+ assert.match($('#vote').textContent,/완료 · 1/);
+ w.location.hash='library';await settle();
+ assert.match($('.numbers').textContent,/★ 4.*♥ 1/);
+ $('.book-card').click();await settle();
+ assert.equal($('[data-score="4"]').getAttribute('aria-pressed'),'true');
+ dom.window.close();
+});
+test('Korean midnight, daily vote guard and independent shelf ordering',()=>{
+ const b={title:'가',score:3,shelfOrder:0},a={title:'나',score:5,shelfOrder:1};
+ const day=model.voteDay(new Date('2026-12-28T14:59:59Z'));
+ assert.equal(model.voteOnce(b,day),true);assert.equal(model.voteOnce(b,day),false);
+ assert.equal(model.voteOnce(b,model.voteDay(new Date('2026-12-28T15:00:00Z'))),true);
+ assert.equal(b.votes,2);
+ for(const [mode,first] of [['rating',a],['manual',b],['votes',b]])assert.equal(model.rankBooks([a,b],mode)[0],first);
 });
