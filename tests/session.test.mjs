@@ -110,18 +110,19 @@ test('Korean midnight, daily vote guard and independent shelf ordering',()=>{
  for(const [mode,first] of [['rating',a],['manual',b],['votes',b]])assert.equal(model.rankBooks([a,b],mode)[0],first);
 });
 
-test('cover gallery preserves the original until saving, and lists all 9 plus the existing 6',async()=>{
+test('cover gallery preserves the original until saving, and lists all 25 choices including the original 15',async()=>{
  const {w,dom,auth,remote}=await boot('series/b');await auth({uid:'owner'});await remote();
  const $=s=>w.document.querySelector(s);
  $('#edit-series').click();$('#browse-jackets').click();
- assert.equal(w.document.querySelectorAll('[data-jacket]').length,15);
+ assert.equal(w.document.querySelectorAll('[data-jacket]').length,25);
  for(const id of ['kuro','varis','levi']){
-  for(let i=0;i<3;i++){
+  for(let i=0;i<({kuro:12,varis:4,levi:3})[id];i++){
    const src=$('[data-jacket="'+id+'-'+i+'"] img').getAttribute('src');
    assert.equal(src,'./covers/'+id+'-'+i+'.jpg');
    assert.ok(fs.statSync(new URL('../dist/'+src,import.meta.url)).size>10000);
   }
  }
+ assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-3');
  $('[data-jacket="varis-2"]').click();
  assert.ok($('#jacket-preview img').src.endsWith('varis-2.jpg'));
  $('#modal').close();$('#edit-series').click();

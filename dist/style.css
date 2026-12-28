@@ -376,7 +376,10 @@ footer{display:none}
 .character-cover:has(.cover-title:not(:empty)):after{background:linear-gradient(transparent 52%,#050410df)}
 .jacket-tools{display:flex;gap:5px;flex-wrap:wrap;margin:7px 0}
 #jacket-panel{padding-bottom:18px;border-bottom:1px solid var(--line)}
-#jacket-panel h3{font-size:15px;margin:18px 0 8px}
+#jacket-panel details{border-bottom:1px solid var(--line)}
+#jacket-panel summary{font-size:15px;cursor:pointer;font-weight:700;padding:13px 0}
+#jacket-panel summary small{font-weight:400;color:var(--muted);margin-left:4px}
+#jacket-panel details[open]{padding-bottom:16px}
 .jacket-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .jacket-grid button{position:relative;padding:0;border:0;background:none;min-width:0}
 .jacket-grid span{display:block;font-size:clamp(11px,3vw,13px);margin-top:6px;word-break:keep-all}
