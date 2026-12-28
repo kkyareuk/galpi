@@ -381,9 +381,9 @@ footer{display:none}
 .block-actions>span{margin-right:auto;color:var(--muted)}
 .block-actions button{border:1px solid var(--line);background:var(--paper);border-radius:4px;padding:5px 8px}
 .block-actions button:disabled{opacity:.4}
-.rich-editor> :not(hr){position:relative}
-.block-handle{position:absolute;left:-23px;top:0;width:20px;height:28px;border:0;background:transparent;color:var(--muted);cursor:grab;opacity:0;text-indent:0;font:18px sans-serif}
-.rich-editor> :hover>.block-handle,.block-selected>.block-handle,.block-handle:focus{opacity:1}
+.manuscript-area{position:relative}
+.block-handle{position:absolute;left:-23px;top:0;width:20px;height:28px;border:0;background:transparent;color:var(--muted);cursor:grab;z-index:1;text-indent:0;font:18px sans-serif}
+
 .block-selected{outline:1px dashed var(--line);outline-offset:4px}
 .drop-target{box-shadow:0 -3px var(--accent)}
 .document-desk{padding:24px 24px 70px;min-height:85vh}
