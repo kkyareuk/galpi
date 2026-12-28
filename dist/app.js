@@ -25,9 +25,26 @@ function toast(message){$('#toast').textContent=message;$('#toast').style.displa
 function status(message){$('#sync-status').textContent=message}
 function openDialog(html){$('#modal').innerHTML=html;$('#modal').showModal();$('#modal').querySelector('[data-close]')?.addEventListener('click',()=>$('#modal').close())}
 // Original jacket illustrations. Uploaded covers always take precedence.
+const jacketGroups=[
+ ['크로네리','kuro','midnight'],
+ ['바리스 × 레타리아','varis','rose'],
+ ['리바안테','levi','slate']
+];
+const moods=['애절한 연애','처절한 혐관','행복한 일상'];
+const jackets=new Map(jacketGroups.flatMap(([pair,key,tone])=>moods.map((mood,i)=>{
+ const id=key+'-'+i;
+ return [id,{pair,mood,tone,url:'./covers/'+id+'.jpg'}];
+})));
+const jacketTone=b=>jackets.get(b.color)?.tone||(colors.includes(b.color)?b.color:'sage');
+function jacketPicker(){
+ const row=(label,ids,names)=>`<section><h3>${label}</h3><div class="jacket-grid">${ids.map((id,i)=>`<button type="button" data-jacket="${id}" aria-label="${label} · ${names[i]}">${cover({color:id,title:''})}<span>${names[i]}</span></button>`).join('')}</div></section>`;
+ return jacketGroups.map(([pair,key])=>row(pair,moods.map((_,i)=>key+'-'+i),moods)).join('')+row('기본 일러스트',colors,['노을의 역','달빛 정원','장미','항해','밤거리','숲속의 집']);
+}
 function cover(b){
  if(safeImage(b.cover))return `<div class="cover uploaded-cover"><img src="${b.cover}" alt="" loading="lazy"></div>`;
- const color=colors.includes(b.color)?b.color:'sage';
+ const jacket=jackets.get(b.color);
+ if(jacket)return `<div class="cover character-cover" aria-hidden="true"><img src="${jacket.url}" loading="lazy" alt=""><div class="cover-title">${esc(b.title)}</div></div>`;
+ const color=jacketTone(b);
  return `<div class="cover ${color}" aria-hidden="true"><div class="cover-title">${esc(b.title)}</div></div>`;
 }
 function actual(){return books.filter(b=>!b.sample)}
@@ -230,7 +247,10 @@ function library(){
   let pos=0;
   function show(){
    const b=list[pos];
-   feature.className='hero '+(colors.includes(b.color)?b.color:'sage');
+   feature.className='hero '+jacketTone(b);
+   const art=jackets.get(b.color);
+   if(art&&!b.cover)feature.style.setProperty('--jacket','url("'+art.url+'") center 28%/cover');
+   else feature.style.removeProperty('--jacket');
    feature.innerHTML=`<button class="feature-book"><div class="feature-copy"><small>${esc(b.couple)}　/　${esc(b.au)}</small>
    <strong>${esc(b.title)}</strong><span>${esc(b.description||b.status+' · '+publishedChapters(b).length+'화')}</span>
    <b>작품 보기　→</b></div>${cover(b)}</button>
@@ -262,10 +282,45 @@ function seriesForm(existing){
  if(!requireWriter())return;
  let coverData=existing?.cover||'',imagePending=null;
  const b=existing||{title:'',couple:'크로네리',au:'원작',description:'',color:colors[(books.length+1)%colors.length],status:'연재 중'};
- openDialog(`<h2>${existing?'시리즈 수정':'시리즈 만들기'}</h2><form id="series-form" class="series-form"><label class="field">제목<input name="title" required maxlength="80" value="${esc(b.title)}" placeholder="시리즈 제목"></label><div class="form-columns"><div><label class="field">AU · 세계관<select id="au-choice">${orderedAUs(['현대 AU','해리포터 AU','캠퍼스 AU',b.au,...actual().map(b=>b.au)]).map(a=>`<option value="${esc(a)}" ${a===b.au?'selected':''}>${esc(a)}</option>`).join('')}<option value="__custom">새 AU 직접 입력…</option></select></label><label class="field" id="custom-au-field" hidden>새 AU 이름<input id="custom-au" name="au" maxlength="50" value="${esc(b.au)}" required></label></div><label class="field">커플링<input name="couple" required maxlength="50" value="${esc(b.couple)}"></label></div><label class="field">소개<textarea name="description" maxlength="500" placeholder="작품 소개 (선택)">${esc(b.description)}</textarea></label><div class="cover-upload"><img id="cover-preview" alt="표지 미리보기" ${coverData?'src="'+coverData+'"':'hidden'}><div><label class="field">표지 이미지<input id="cover-file" type="file" accept="image/jpeg,image/png,image/webp"></label><small>JPG · PNG · WebP, 최대 15MB. 저장 시 자동 축소됩니다.</small><button class="text-btn" type="button" id="remove-cover">이미지 제거</button></div></div><div class="form-columns"><label class="field">기본 일러스트<select name="color">${colors.map((color,i)=>'<option value="'+color+'" '+(color===b.color?'selected':'')+'>'+['노을의 역','달빛 정원','장미','항해','밤거리','숲속의 집'][i]+'</option>').join('')}</select></label><label class="field">연재 상태<select name="status">${['연재 중','완결','잠시 쉬는 중'].map(s=>'<option '+(s===b.status?'selected':'')+'>'+s+'</option>').join('')}</select></label></div>${aiSwitch(b.ai)}<div class="dialog-actions"><button type="button" class="btn" data-close>취소</button><button class="btn primary" id="save-series">${existing?'저장':'만들기'}</button></div></form>`);
+ openDialog(`<h2>${existing?'시리즈 수정':'시리즈 만들기'}</h2><form id="series-form" class="series-form"><label class="field">제목<input name="title" required maxlength="80" value="${esc(b.title)}" placeholder="시리즈 제목"></label><div class="form-columns"><div><label class="field">AU · 세계관<select id="au-choice">${orderedAUs(['현대 AU','해리포터 AU','캠퍼스 AU',b.au,...actual().map(b=>b.au)]).map(a=>`<option value="${esc(a)}" ${a===b.au?'selected':''}>${esc(a)}</option>`).join('')}<option value="__custom">새 AU 직접 입력…</option></select></label><label class="field" id="custom-au-field" hidden>새 AU 이름<input id="custom-au" name="au" maxlength="50" value="${esc(b.au)}" required></label></div><label class="field">커플링<input name="couple" required maxlength="50" value="${esc(b.couple)}"></label></div><label class="field">소개<textarea name="description" maxlength="500" placeholder="작품 소개 (선택)">${esc(b.description)}</textarea></label><div class="cover-upload"><div id="jacket-preview"></div><div>
+ <input type="hidden" name="color" value="${esc(b.color||'sage')}">
+ <strong id="jacket-name"></strong>
+ <div class="jacket-tools"><button type="button" class="btn small" id="browse-jackets" aria-controls="jacket-panel" aria-expanded="false">표지 고르기</button>
+ <button class="btn small" type="button" id="pick-photo">사진 업로드</button><input id="cover-file" hidden type="file" accept="image/jpeg,image/png,image/webp">
+ <button class="text-btn" type="button" id="remove-cover">이미지 제거</button></div>
+ <small>JPG · PNG · WebP, 최대 15MB</small></div></div>
+ <div id="jacket-panel" hidden></div><div><label class="field">연재 상태<select name="status">${['연재 중','완결','잠시 쉬는 중'].map(s=>'<option '+(s===b.status?'selected':'')+'>'+s+'</option>').join('')}</select></label></div>${aiSwitch(b.ai)}<div class="dialog-actions"><button type="button" class="btn" data-close>취소</button><button class="btn primary" id="save-series">${existing?'저장':'만들기'}</button></div></form>`);
  $('#au-choice').onchange=e=>{const custom=e.target.value==='__custom';$('#custom-au-field').hidden=!custom;$('#custom-au').value=custom?'':e.target.value;if(custom)$('#custom-au').focus()};
- $('#cover-file').onchange=e=>{const file=e.target.files[0];if(!file)return;const saveButton=$('#save-series'),previewImage=$('#cover-preview');saveButton.disabled=true;imagePending=imageData(file).then(data=>{coverData=data;previewImage.src=data;previewImage.hidden=false}).catch(e=>toast(e.message)).finally(()=>{saveButton.disabled=false;imagePending=null})};
- $('#remove-cover').onclick=()=>{if(imagePending)return;coverData='';$('#cover-file').value='';$('#cover-preview').hidden=true};
+ const panel=$('#jacket-panel'),toggle=$('#browse-jackets'),choice=$('#series-form').elements.color;
+ const uploaded=()=>safeImage(coverData);
+ function refreshJacket(){
+  const selected=jackets.get(choice.value);
+  $('#jacket-preview').innerHTML=cover({title:'',color:choice.value,cover:coverData});
+  $('#jacket-name').textContent=uploaded()?'직접 올린 표지':selected?selected.pair+' · '+selected.mood:'기본 일러스트';
+  $('#remove-cover').hidden=!uploaded();
+  panel.querySelectorAll('[data-jacket]').forEach(el=>el.setAttribute('aria-pressed',String(!uploaded()&&choice.value===el.dataset.jacket)));
+ }
+ toggle.onclick=()=>{
+  if(!panel.children.length)panel.innerHTML=jacketPicker();
+  panel.hidden=!panel.hidden;
+  toggle.setAttribute('aria-expanded',String(!panel.hidden));
+  toggle.textContent=panel.hidden?'표지 고르기':'목록 접기';
+  refreshJacket();
+ };
+ panel.onclick=e=>{
+  const el=e.target.closest('[data-jacket]');if(!el||imagePending)return;
+  choice.value=el.dataset.jacket;coverData='';$('#cover-file').value='';refreshJacket();
+  toggle.click();toggle.focus();
+ };
+ $('#pick-photo').onclick=()=>$('#cover-file').click();
+ $('#cover-file').onchange=e=>{
+  const file=e.target.files[0];if(!file)return;
+  const saveButton=$('#save-series'),input=e.target;
+  saveButton.disabled=input.disabled=true;
+  imagePending=imageData(file).then(data=>{if(input.isConnected){coverData=data;refreshJacket()}}).catch(e=>toast(e.message)).finally(()=>{saveButton.disabled=input.disabled=false;imagePending=null})
+ };
+ $('#remove-cover').onclick=()=>{if(!imagePending){coverData='';$('#cover-file').value='';refreshJacket()}};
+ refreshJacket();
  $('#series-form').onsubmit=async e=>{e.preventDefault();if(imagePending)await imagePending;const data=Object.fromEntries(new FormData(e.target));for(const k of ['title','couple','au'])if(!data[k].trim())return toast('제목, AU, 커플링을 입력해 주세요.');const saved=existing||{id:uid(),chapters:[],symbol:'❧'};Object.assign(saved,data,{couple:data.couple.trim(),cover:coverData,ai:data.ai==='on'});if(!existing)books.push(saved);await saveBook(saved);$('#modal').close();if(existing)series(saved);else location.hash='series/'+saved.id};
 }
 function series(b){
@@ -367,7 +422,7 @@ function paperSettings(){
  openDialog('<h2>종이 질감</h2>'+paperPicker(prefs.paper)+'<p>선택한 종이를 읽기와 편집에 함께 적용합니다.</p><div class="dialog-actions"><button class="btn primary" data-close>닫기</button></div>');
  $('#modal .paper-picker').open=true;bindPaperPicker($('#modal'),prefs,applyPrefs);
 }
-function settings(){openDialog(`<h2>설정</h2>${paperPicker(prefs.paper)}<p>갈피 v0.10.0 · 개인 서재</p><button class="btn small" id="check-update">업데이트 확인</button><p>${user?'Google 계정: '+esc(user.email):'기기에 보관된 원고를 읽고 있습니다. 작성·수정할 때는 Google 로그인이 필요합니다.'}</p><div class="notice">${user?'내 계정의 원고만 불러옵니다. 화면 위에서 클라우드 저장 상태를 확인할 수 있어요.':'마지막으로 열었던 서재를 이 기기에서 바로 읽습니다. 로그인 전에 쓴 원고는 기기 보관 원고 확인에서 백업할 수 있습니다.'}</div><div class="actions"><button class="btn" id="google-action">${user?'로그아웃':'Google로 로그인'}</button><button class="btn" id="storage-check">기기 보관 원고 확인</button><button class="btn" id="backup">원고 백업</button><button class="btn" id="restore">백업 가져오기</button></div><p style="margin-top:20px">회차당 최대 18만 자 · 자동 저장 0.6초<br>책갈피와 읽기 위치, 글꼴 설정은 이 기기에 보관합니다.</p><p><a href="fonts/LICENSE-KoPub.md" target="_blank">KoPubWorld 서체 이용 약관</a> · 문화체육관광부 / 한국출판인회의</p><div class="dialog-actions"><button class="btn primary" data-close>닫기</button></div>`);bindPaperPicker($('#modal'),prefs,applyPrefs);$('#check-update').onclick=async()=>{await flush();await checkForUpdate(toast)};$('#google-action').onclick=async()=>{if(!user){await login();$('#modal').close();return}await flush();if(user){if(dirty.size&&!confirm('아직 클라우드에 저장되지 않은 원고가 있어요. 기기에는 보관됩니다. 로그아웃할까요?'))return;explicitLogout=true;localStorage.removeItem('galpi-last-owner');await firebase.signOut(firebase.auth)}else await login();$('#modal').close()};$('#storage-check').onclick=inspectStoredBooks;$('#backup').onclick=()=>exportBooks();$('#restore').onclick=()=>{if(!requireWriter())return;const input=document.createElement('input');input.type='file';input.accept='.json';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>30000000)throw Error();const data=JSON.parse(await file.text());if(data.format!=='galpi'||!Array.isArray(data.books))throw Error();const groupIds=new Map();const clean=data.books.map(b=>{if(typeof b.title!=='string'||typeof b.couple!=='string'||typeof b.au!=='string'||!Array.isArray(b.chapters))throw Error();const collection=cleanCollection(b.collection);if(collection){if(!groupIds.has(collection.id))groupIds.set(collection.id,uid());collection.id=groupIds.get(collection.id)}return {...shelfData(b),collection,id:uid(),title:b.title.slice(0,80),couple:b.couple.slice(0,50),au:b.au.slice(0,50),description:String(b.description||'').slice(0,500),ai:b.ai===true,cover:safeImage(b.cover),characters:Array.isArray(b.characters)?b.characters.slice(0,6).filter(p=>/^[a-zA-Z0-9-]+$/.test(p.id)).map(p=>({id:p.id,name:String(p.name||'인물').slice(0,30),photo:safeImage(p.photo)})):[],color:colors.includes(b.color)?b.color:'sage',symbol:symbols.includes(b.symbol)?b.symbol:'❧',status:['연재 중','완결','잠시 쉬는 중'].includes(b.status)?b.status:'연재 중',updated:Date.now(),chapters:b.chapters.map(c=>{if(typeof c.text!=='string'||c.text.length>180000||typeof c.title!=='string')throw Error();return {draft:c.draft===true,adult:c.adult===true,deleted:c.deleted===true,id:uid(),title:c.title.slice(0,100),text:c.text,font:FONT_PRESETS[c.font]?c.font:'serif',marks:cleanMarks(c.marks,c.text.length),layout:typography(c.layout),width:[640,800,1000].includes(c.width)?c.width:800,padding:Math.max(16,Math.min(120,Number(c.padding)||60)),align:['left','center','right'].includes(c.align)?c.align:'left',updated:Date.now()}})}});for(const b of clean){books.push(b);await saveBook(b);for(const c of b.chapters)if(user)recordDirty(b,c)}await syncDirty();$('#modal').close();route();toast(clean.length+'개 시리즈를 새 사본으로 가져왔어요.')}catch{toast('갈피 백업 파일인지 확인해 주세요. 회차는 최대 18만 자입니다.')}};input.click()}}
+function settings(){openDialog(`<h2>설정</h2>${paperPicker(prefs.paper)}<p>갈피 v0.11.0 · 개인 서재</p><button class="btn small" id="check-update">업데이트 확인</button><p>${user?'Google 계정: '+esc(user.email):'기기에 보관된 원고를 읽고 있습니다. 작성·수정할 때는 Google 로그인이 필요합니다.'}</p><div class="notice">${user?'내 계정의 원고만 불러옵니다. 화면 위에서 클라우드 저장 상태를 확인할 수 있어요.':'마지막으로 열었던 서재를 이 기기에서 바로 읽습니다. 로그인 전에 쓴 원고는 기기 보관 원고 확인에서 백업할 수 있습니다.'}</div><div class="actions"><button class="btn" id="google-action">${user?'로그아웃':'Google로 로그인'}</button><button class="btn" id="storage-check">기기 보관 원고 확인</button><button class="btn" id="backup">원고 백업</button><button class="btn" id="restore">백업 가져오기</button></div><p style="margin-top:20px">회차당 최대 18만 자 · 자동 저장 0.6초<br>책갈피와 읽기 위치, 글꼴 설정은 이 기기에 보관합니다.</p><p><a href="fonts/LICENSE-KoPub.md" target="_blank">KoPubWorld 서체 이용 약관</a> · 문화체육관광부 / 한국출판인회의</p><div class="dialog-actions"><button class="btn primary" data-close>닫기</button></div>`);bindPaperPicker($('#modal'),prefs,applyPrefs);$('#check-update').onclick=async()=>{await flush();await checkForUpdate(toast)};$('#google-action').onclick=async()=>{if(!user){await login();$('#modal').close();return}await flush();if(user){if(dirty.size&&!confirm('아직 클라우드에 저장되지 않은 원고가 있어요. 기기에는 보관됩니다. 로그아웃할까요?'))return;explicitLogout=true;localStorage.removeItem('galpi-last-owner');await firebase.signOut(firebase.auth)}else await login();$('#modal').close()};$('#storage-check').onclick=inspectStoredBooks;$('#backup').onclick=()=>exportBooks();$('#restore').onclick=()=>{if(!requireWriter())return;const input=document.createElement('input');input.type='file';input.accept='.json';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>30000000)throw Error();const data=JSON.parse(await file.text());if(data.format!=='galpi'||!Array.isArray(data.books))throw Error();const groupIds=new Map();const clean=data.books.map(b=>{if(typeof b.title!=='string'||typeof b.couple!=='string'||typeof b.au!=='string'||!Array.isArray(b.chapters))throw Error();const collection=cleanCollection(b.collection);if(collection){if(!groupIds.has(collection.id))groupIds.set(collection.id,uid());collection.id=groupIds.get(collection.id)}return {...shelfData(b),collection,id:uid(),title:b.title.slice(0,80),couple:b.couple.slice(0,50),au:b.au.slice(0,50),description:String(b.description||'').slice(0,500),ai:b.ai===true,cover:safeImage(b.cover),characters:Array.isArray(b.characters)?b.characters.slice(0,6).filter(p=>/^[a-zA-Z0-9-]+$/.test(p.id)).map(p=>({id:p.id,name:String(p.name||'인물').slice(0,30),photo:safeImage(p.photo)})):[],color:(colors.includes(b.color)||jackets.has(b.color))?b.color:'sage',symbol:symbols.includes(b.symbol)?b.symbol:'❧',status:['연재 중','완결','잠시 쉬는 중'].includes(b.status)?b.status:'연재 중',updated:Date.now(),chapters:b.chapters.map(c=>{if(typeof c.text!=='string'||c.text.length>180000||typeof c.title!=='string')throw Error();return {draft:c.draft===true,adult:c.adult===true,deleted:c.deleted===true,id:uid(),title:c.title.slice(0,100),text:c.text,font:FONT_PRESETS[c.font]?c.font:'serif',marks:cleanMarks(c.marks,c.text.length),layout:typography(c.layout),width:[640,800,1000].includes(c.width)?c.width:800,padding:Math.max(16,Math.min(120,Number(c.padding)||60)),align:['left','center','right'].includes(c.align)?c.align:'left',updated:Date.now()}})}});for(const b of clean){books.push(b);await saveBook(b);for(const c of b.chapters)if(user)recordDirty(b,c)}await syncDirty();$('#modal').close();route();toast(clean.length+'개 시리즈를 새 사본으로 가져왔어요.')}catch{toast('갈피 백업 파일인지 확인해 주세요. 회차는 최대 18만 자입니다.')}};input.click()}}
 let routeSequence=0;
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 async function route(){commitPosition();writerViewBlocked=false;const seq=++routeSequence;await flush();if(seq!==routeSequence)return;const [next,bid,cid]=location.hash.slice(1).split('/');const resume=resumeTarget===location.hash.slice(1);resumeTarget=null;page=next||'library';document.body.dataset.page=page;currentBook=displayed().find(b=>b.id===bid);currentChapter=liveChapters(currentBook||{chapters:[]}).find(c=>c.id===cid);document.body.classList.toggle('reading',page==='read');applyPrefs();document.body.classList.toggle('editing',page==='edit');$$('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===page||a.dataset.nav==='library'&&['series','read'].includes(page)||a.dataset.nav==='writing'&&page==='edit'));scrollTo(0,0);if(['series','read','edit'].includes(page)&&(!currentBook||(page!=='series'&&!currentChapter))){$('#app').innerHTML='<div class="empty">이 이야기를 찾을 수 없어요.<br><a href="#library">서재로 돌아가기 →</a></div>';return}if(page==='series')series(currentBook);else if(page==='edit')edit(currentBook,currentChapter);else if(page==='read')read(currentBook,currentChapter,resume?Number(localStorage.getItem(positionKey(bid+'/'+cid)))||0:0);else if(page==='worlds')worlds();else if(page==='writing')writing();else if(page==='bookmarks')bookmarks();else if(page==='practice')practice();else library()}

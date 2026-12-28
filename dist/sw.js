@@ -1,7 +1,7 @@
 const BASE=new URL('./',self.location.href);
 const PREFIX='galpi-shell-'+BASE.pathname+'-';
-const CACHE=PREFIX+'v0.10.0';
-const FILES=['./','./index.html','./style.css','./jackets.jpg','./app.js','./appearance.js','./library-model.js','./textures/cotton.jpg','./textures/ruled.jpg','./textures/vintage.jpg','./textures/black.jpg','./editor.js','./rich-editor.js','./editor-selection.js','./text-tools.js','./manuscript.js','./manuscript-worker.js','./media.js','./install.js','./practice.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
+const CACHE=PREFIX+'v0.11.0';
+const FILES=['./','./index.html','./style.css','./jackets.jpg','./covers/kuro-0.jpg','./covers/kuro-1.jpg','./covers/kuro-2.jpg','./covers/varis-0.jpg','./covers/varis-1.jpg','./covers/varis-2.jpg','./covers/levi-0.jpg','./covers/levi-1.jpg','./covers/levi-2.jpg','./app.js','./appearance.js','./library-model.js','./textures/cotton.jpg','./textures/ruled.jpg','./textures/vintage.jpg','./textures/black.jpg','./editor.js','./rich-editor.js','./editor-selection.js','./text-tools.js','./manuscript.js','./manuscript-worker.js','./media.js','./install.js','./practice.js','./manifest.webmanifest','./icons/icon-192.png','./icons/icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES.map(path=>new Request(new URL(path,BASE),{cache:'reload'})))).then(()=>self.skipWaiting())));
 // Activate new routing immediately, but never reload an open editor.
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith(PREFIX)&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));

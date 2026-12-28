@@ -93,7 +93,7 @@ h3{font-size:14px}
 .butter{--pos:0% 100%;--tone:#073f51}
 .slate{--pos:50% 100%;--tone:#132944}
 .moss{--pos:100% 100%;--tone:#11382e}
-.cover:not(.uploaded-cover){background:linear-gradient(0deg,#090511ed,transparent 55%),url('./jackets.jpg') var(--pos)/300% 200% no-repeat var(--tone);color:white}
+.cover:not(.uploaded-cover,.character-cover){background:linear-gradient(0deg,#090511ed,transparent 55%),url('./jackets.jpg') var(--pos)/300% 200% no-repeat var(--tone);color:white}
 .cover-title{position:absolute;bottom:8%;left:5%;right:5%;font:700 13cqw/1.22 var(--serif);word-break:keep-all;text-align:center;letter-spacing:-.05em;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-shadow:0 1px 5px #000}
 .pair-strip,.ordering,#feedback,#feedback>div,.slider,.feature-book,.numbers{display:flex;align-items:center}
 .pair-strip{gap:10px;overflow-x:auto;padding:13px 0;overscroll-behavior:contain}
@@ -101,7 +101,7 @@ h3{font-size:14px}
 .pair-strip button{white-space:nowrap;padding:6px 13px;color:var(--muted);font-weight:650;border-radius:30px;background:var(--soft)}
 .pair-strip button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 .hero{position:relative;isolation:isolate;overflow:hidden;background:var(--tone);color:white;border-radius:10px}
-.hero:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,var(--tone) 8%,transparent 90%),url('./jackets.jpg') var(--pos)/300% 200%;opacity:.42;filter:blur(6px)}
+.hero:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,var(--tone) 8%,transparent 90%),var(--jacket,url('./jackets.jpg') var(--pos)/300% 200%);opacity:.42;filter:blur(6px)}
 .feature-book{width:100%;text-align:left;justify-content:space-between;gap:15px;padding:22px 10% 22px 6%;min-height:230px}
 .feature-book .cover{width:clamp(112px,18vw,176px);flex:none;box-shadow:0 9px 26px #08031470}
 .feature-copy{min-width:0;display:grid;gap:10px;padding-bottom:18px;overflow-wrap:anywhere}
@@ -370,10 +370,21 @@ footer{display:none}
 
 .form-columns{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .cover-upload{display:flex;gap:18px;align-items:center;padding:14px 0;border-block:1px solid var(--line)}
-.cover-upload img{width:65px;height:90px;object-fit:cover;border:1px solid var(--line)}
+#jacket-preview{width:74px;flex:none}
+.character-cover{color:white;background:#171820}
+.character-cover .cover-title:not(:empty){z-index:1}
+.character-cover:has(.cover-title:not(:empty)):after{background:linear-gradient(transparent 52%,#050410df)}
+.jacket-tools{display:flex;gap:5px;flex-wrap:wrap;margin:7px 0}
+#jacket-panel{padding-bottom:18px;border-bottom:1px solid var(--line)}
+#jacket-panel h3{font-size:15px;margin:18px 0 8px}
+.jacket-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.jacket-grid button{position:relative;padding:0;border:0;background:none;min-width:0}
+.jacket-grid span{display:block;font-size:clamp(11px,3vw,13px);margin-top:6px;word-break:keep-all}
+.jacket-grid [aria-pressed=true] .cover{outline:3px solid var(--accent)}
+.jacket-grid [aria-pressed=true]:after{content:'✓';position:absolute;right:4px;top:4px;background:var(--accent);color:var(--paper);width:24px;line-height:24px;border-radius:50%}
+@media(hover:hover){.jacket-grid button:hover .cover{outline:2px solid var(--accent)}}
 .cover-upload small{font-size:12px;color:var(--muted)}
 .cover-upload>div{min-width:0}
-.cover-upload .field{margin:0 0 8px}
 .series-form .field{font-size:13px}
 .series-form .field input,.series-form .field select{height:39px;background:#fff}
 .series-form textarea{background:var(--paper);min-height:68px}

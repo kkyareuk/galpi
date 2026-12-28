@@ -109,3 +109,26 @@ test('Korean midnight, daily vote guard and independent shelf ordering',()=>{
  assert.equal(b.votes,2);
  for(const [mode,first] of [['rating',a],['manual',b],['votes',b]])assert.equal(model.rankBooks([a,b],mode)[0],first);
 });
+
+test('cover gallery preserves the original until saving, and lists all 9 plus the existing 6',async()=>{
+ const {w,dom,auth,remote}=await boot('series/b');await auth({uid:'owner'});await remote();
+ const $=s=>w.document.querySelector(s);
+ $('#edit-series').click();$('#browse-jackets').click();
+ assert.equal(w.document.querySelectorAll('[data-jacket]').length,15);
+ for(const id of ['kuro','varis','levi']){
+  for(let i=0;i<3;i++){
+   const src=$('[data-jacket="'+id+'-'+i+'"] img').getAttribute('src');
+   assert.equal(src,'./covers/'+id+'-'+i+'.jpg');
+   assert.ok(fs.statSync(new URL('../dist/'+src,import.meta.url)).size>10000);
+  }
+ }
+ $('[data-jacket="varis-2"]').click();
+ assert.ok($('#jacket-preview img').src.endsWith('varis-2.jpg'));
+ $('#modal').close();$('#edit-series').click();
+ assert.equal($('#jacket-preview img'),null);
+ $('#browse-jackets').click();$('[data-jacket="levi-1"]').click();
+ $('#series-form').dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+ for(let n=0;n<10;n++)await tick();
+ assert.ok($('.detail img').src.endsWith('levi-1.jpg'));
+ dom.window.close();
+});
