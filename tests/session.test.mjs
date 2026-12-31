@@ -85,7 +85,7 @@ test('only explicit continue restores a saved scroll position after manuscript r
  }finally{dom.window.close()}
 });
 
-test('pair navigation, rating and daily vote survive reopening the book',async()=>{
+test('pair navigation and rating survive reopening the book',async()=>{
  const {w,dom,auth,remote}=await boot('worlds');await auth({uid:'owner'});await remote();
  const $=s=>w.document.querySelector(s);
  const settle=async()=>{for(let i=0;i<9;i++)await tick()};
@@ -93,10 +93,10 @@ test('pair navigation, rating and daily vote survive reopening the book',async()
  $('[data-couple]').click();await settle();
  assert.equal($('#sort').value,'rating');
  $('.book-card').click();await settle();
- $('[data-score="4"]').click();$('#vote').click();$('#vote').click();await settle();
- assert.match($('#vote').textContent,/완료 · 1/);
+ $('[data-score="4"]').click();await settle();
+ assert.equal($('#vote'),null);
  w.location.hash='library';await settle();
- assert.match($('.numbers').textContent,/★ 4.*♥ 1/);
+ assert.match($('.numbers').textContent,/★ 4.*♥ 0/);
  $('.book-card').click();await settle();
  assert.equal($('[data-score="4"]').getAttribute('aria-pressed'),'true');
  dom.window.close();
@@ -110,19 +110,19 @@ test('Korean midnight, daily vote guard and independent shelf ordering',()=>{
  for(const [mode,first] of [['rating',a],['manual',b],['votes',b]])assert.equal(model.rankBooks([a,b],mode)[0],first);
 });
 
-test('cover gallery preserves the original until saving, and lists all 34 choices including the original 25',async()=>{
+test('cover gallery preserves the original until saving, and lists all 42 choices including the original 34',async()=>{
  const {w,dom,auth,remote}=await boot('series/b');await auth({uid:'owner'});await remote();
  const $=s=>w.document.querySelector(s);
  $('#edit-series').click();$('#browse-jackets').click();
- assert.equal(w.document.querySelectorAll('[data-jacket]').length,34);
- for(const id of ['kuro','varis','levi']){
-  for(let i=0;i<({kuro:19,varis:6,levi:3})[id];i++){
+ assert.equal(w.document.querySelectorAll('[data-jacket]').length,42);
+ for(const id of ['kuro','varis','levi','rolan']){
+  for(let i=0;i<({kuro:26,varis:6,levi:3,rolan:1})[id];i++){
    const src=$('[data-jacket="'+id+'-'+i+'"] img').getAttribute('src');
    assert.equal(src,'./covers/'+id+'-'+i+'.jpg');
    assert.ok(fs.statSync(new URL('../dist/'+src,import.meta.url)).size>10000);
   }
  }
- assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-12');
+ assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-19');
  assert.match($('[data-jacket="kuro-3"]').textContent,/잉크 대소동/);
  assert.match($('[data-jacket="varis-3"]').textContent,/깃펜 장난/);
  assert.match($('[data-jacket="varis-5"]').textContent,/반지의 맹세/);
@@ -152,4 +152,32 @@ test('Moonlit keeps the existing install identity and ships all icon files',()=>
   const png=fs.readFileSync(new URL('../dist/'+icon.src,import.meta.url));
   assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),icon.sizes);
  }
+});
+
+test('multiple tags, duel, custom shortlist and trash restoration',async()=>{
+ const {w,dom,auth,remote}=await boot('series/b');await auth({uid:'owner'});await remote();
+ const $=s=>w.document.querySelector(s), $$=s=>w.document.querySelectorAll(s);
+ const settle=async()=>{for(let i=0;i<10;i++)await tick()};
+ $('#edit-series').click();$('[data-tag="1"]').click();$('#save-series').click();await settle();
+ w.location.hash='worlds';await settle();assert.equal($$('[data-couple]').length,2);
+ $('[data-couple="리바안테"]').click();await settle();assert.ok($('.book-card'));
+ for(const title of ['둘','셋']){
+  $('#new-series').click();$('#series-form').elements.title.value=title;$('#save-series').click();await settle();
+  w.location.hash='library';await settle();
+ }
+ w.location.hash='vote';await settle();assert.equal($$('[data-pick]').length,2);
+ $('#choose-pool').click();$('.pool-item input:not(:checked)').click();$('#start-match').click();
+ assert.equal($$('[data-pick]').length,3);$('[data-pick]').click();await settle();
+ assert.match($('.standings').textContent,/오늘 선택 · 1표/);
+ $('#shuffle').click();assert.equal($$('[data-pick]').length,2);
+ w.location.hash='series/b';await settle();$('[data-delete-chapter]').click();$('#confirm-chapter-delete').click();await settle();
+ assert.equal($('.chapter-trash'),null);$('#settings').click();$('#trash').click();$('[data-recover]').click();await settle();
+ $('#modal').close();assert.ok($('[data-delete-chapter]'));
+ $('[data-delete-chapter]').click();$('#confirm-chapter-delete').click();await settle();
+ $('#settings').click();$('#trash').click();$('#purge').click();$('#confirm-purge').click();await settle();
+ assert.match($('#modal').textContent,/비어/);$('#modal').close();
+ $('#edit-series').click();$('#trash-series').click();$('#confirm-series-delete').click();await settle();
+ assert.equal($$('.book-card').length,2);
+ $('#settings').click();$('#trash').click();$('[data-recover]').click();await settle();$('#modal').close();
+ assert.equal($$('.book-card').length,3);dom.window.close();
 });
