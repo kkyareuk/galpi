@@ -110,21 +110,21 @@ test('Korean midnight, daily vote guard and independent shelf ordering',()=>{
  for(const [mode,first] of [['rating',a],['manual',b],['votes',b]])assert.equal(model.rankBooks([a,b],mode)[0],first);
 });
 
-test('cover gallery preserves the original until saving, and lists 47 choices with stable IDs',async()=>{
+test('cover gallery preserves the original until saving, and lists 58 choices with stable IDs',async()=>{
  const {w,dom,auth,remote}=await boot('series/b');await auth({uid:'owner'});await remote();
  const $=s=>w.document.querySelector(s);
  $('#edit-series').click();$('#browse-jackets').click();
- assert.equal(w.document.querySelectorAll('[data-jacket]').length,47);
+ assert.equal(w.document.querySelectorAll('[data-jacket]').length,58);
  const cache=fs.readFileSync(new URL("../dist/sw.js",import.meta.url),"utf8");
  for(const id of ['kuro','varis','levi','rolan']){
-  for(let i=0;i<({kuro:31,varis:6,levi:3,rolan:1})[id];i++){
+  for(let i=0;i<({kuro:42,varis:6,levi:3,rolan:1})[id];i++){
    const src=$('[data-jacket="'+id+'-'+i+'"] img').getAttribute('src');
    assert.ok(cache.includes(src));
    assert.equal(src,'./covers/'+id+'-'+i+'.jpg');
    assert.ok(fs.statSync(new URL('../dist/'+src,import.meta.url)).size>10000);
   }
  }
- assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-26');
+ assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-31');
  for(const [i,name] of [[6,'아빠를 닮은 아이'],[8,'세이렌'],[10,'고양이손톱'],[11,'담담한 이별'],[13,'바닷가 예식'],[19,'가을의 종이새'],[27,'비 내리는 회랑'],[30,'서명하는 날']]){
   assert.equal($('[data-jacket="kuro-'+i+'"]').textContent,name);
  }

@@ -22,3 +22,17 @@ test('dialogue serializes the editable body without inserting avatar or speaker 
 test('multiline quotes keep every line inside their quote on save',()=>{
  const source='> 첫째 줄\n> 둘째 줄';assert.equal(serialize(renderManuscript(source)).text,source);
 });
+
+test('explicit blank rows survive paste, reading and rich edits without shifting marks',async()=>{
+ const {normalizePaste}=await import('../dist/manuscript.js');
+ const src='앞\n&nbsp;\n\\&nbsp;\n뒤';
+ const expected='앞\n\u00a0\n\u00a0\n뒤';
+ assert.equal(normalizePaste(src),expected);
+ assert.equal(normalizePaste('앞&nbsp;뒤'),'앞\n\u00a0\n뒤');
+ for(const markdown of [true,false]){
+  const html=renderManuscript(src,[{start:src.length-1,end:src.length,attrs:{effect:'tremble'}}],[],markdown);
+  assert.equal(serialize(html).text,expected);
+  assert.equal(new JSDOM(html).window.document.querySelector('.fx-tremble').textContent,'뒤');
+  assert.equal(renderManuscript(expected,[],[],markdown),'<p>앞<br>\u00a0<br>\u00a0<br>뒤</p>');
+ }
+});

@@ -8,6 +8,29 @@ export function normalizeImport(buffer,encoding='auto'){
  if(encoding==='auto'){decoder=bytes[0]===255&&bytes[1]===254?'utf-16le':bytes[0]===254&&bytes[1]===255?'utf-16be':'utf-8';try{new TextDecoder(decoder,{fatal:true}).decode(bytes)}catch{decoder='euc-kr'}}
  return new TextDecoder(decoder).decode(bytes).replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
 }
+// Keep the original indices for annotations. A real NBSP inside prose stays a space.
+function manuscriptLines(text,markdown){
+ const lines=[];let pos=0,fenced=false;
+ for(const raw of text.split('\n')){
+  const fence=markdown&&raw.startsWith('\x60\x60\x60');
+  if(fence)fenced=!fenced;
+  if(fence||fenced||!/&nbsp;/i.test(raw))lines.push({value:raw,offset:pos});
+  else{
+   let start=0;
+   for(const m of raw.matchAll(/\\?&nbsp;/gi)){
+    const prefix=raw.slice(start,m.index);
+    if(prefix.trim())lines.push({value:prefix,offset:pos+start});
+    lines.push({value:'\u00a0',offset:pos+m.index});
+    start=m.index+m[0].length;
+   }
+   if(raw.slice(start).trim())lines.push({value:raw.slice(start),offset:pos+start});
+  }
+  pos+=raw.length+1;
+ }
+ return lines;
+}
+export const normalizePaste=text=>manuscriptLines(text.replace(/\r\n?/g,'\n'),true).map(l=>l.value).join('\n');
+const visibleLine=value=>value.trim()||value.includes('\u00a0');
 // Render source offsets directly so visual annotations survive Markdown delimiters.
 // Raw HTML and executable URLs are never emitted.
 export function renderManuscript(text,input=[],characters=[],markdown=true){
@@ -24,10 +47,10 @@ export function renderManuscript(text,input=[],characters=[],markdown=true){
    last=pattern.lastIndex;
   }return html+leaf(s.slice(last),offset+last);
  };
- const lines=[];let pos=0;for(const value of text.split('\n')){lines.push({value,offset:pos});pos+=value.length+1}
+ const lines=manuscriptLines(text,markdown);
  let out='',i=0;const content=(s,o)=>markdown?inline(s,o):leaf(s,o);
  while(i<lines.length){const {value,offset}=lines[i];
-  if(!value.trim()){i++;continue}
+  if(!visibleLine(value)){i++;continue}
   const dialogue=/^:::dialogue ([a-zA-Z0-9-]+)\s*$/.exec(value);
   if(dialogue){let end=i+1;while(end<lines.length&&lines[end].value!==':::')end++;if(end<lines.length){const person=characters.find(p=>p.id===dialogue[1]);const photo=safeImage(person?.photo);out+='<div class="dialogue-block" data-person="'+escapeHTML(dialogue[1])+'"><div class="dialogue-avatar" contenteditable="false">'+(photo?'<img src="'+photo+'" alt="" loading="lazy">':escapeHTML((person?.name||'?').slice(0,1)))+'</div><div class="dialogue-content"><strong class="dialogue-name" contenteditable="false">'+escapeHTML(person?.name||'인물')+'</strong><div class="dialogue-body">'+lines.slice(i+1,end).map(l=>content(l.value,l.offset)).join('<br>')+'</div></div></div>';i=end+1;continue}}
   if(markdown&&/^```/.test(value)){let end=i+1;while(end<lines.length&&!/^```/.test(lines[end].value))end++;out+='<pre><code>'+escapeHTML(lines.slice(i+1,end).map(l=>l.value).join('\n'))+'</code></pre>';i=end<lines.length?end+1:end;continue}
@@ -37,6 +60,6 @@ export function renderManuscript(text,input=[],characters=[],markdown=true){
   const list=markdown&&/^(\s*)([-+*]|\d+\.)\s+(.+)$/.exec(value);
   if(list){const numbered=/\d/.test(list[2]),tag=numbered?'ol':'ul';out+='<'+tag+'>';while(i<lines.length){const l=lines[i],m=/^(\s*)([-+*]|\d+\.)\s+(.+)$/.exec(l.value);if(!m||/\d/.test(m[2])!==numbered)break;out+='<li>'+inline(m[3],l.offset+l.value.indexOf(m[3]))+'</li>';i++}out+='</'+tag+'>';continue}
   if(markdown&&/^>\s?/.test(value)){out+='<blockquote>';while(i<lines.length&&/^>\s?/.test(lines[i].value)){const l=lines[i],s=l.value.replace(/^>\s?/,'');out+=inline(s,l.offset+l.value.length-s.length)+(i+1<lines.length&&/^>\s?/.test(lines[i+1].value)?'<br>':'');i++}out+='</blockquote>';continue}
-  const paragraph=[];while(i<lines.length&&lines[i].value.trim()){const l=lines[i];if(paragraph.length&&(/^:::dialogue /.test(l.value)||markdown&&/^(#{1,6}\s|>|```|[-+*]\s|\d+\.\s|---+$)/.test(l.value)))break;paragraph.push(content(l.value,l.offset));i++}out+='<p>'+paragraph.join('<br>')+'</p>';
+  const paragraph=[];while(i<lines.length&&visibleLine(lines[i].value)){const l=lines[i];if(paragraph.length&&(/^:::dialogue /.test(l.value)||markdown&&/^(#{1,6}\s|>|```|[-+*]\s|\d+\.\s|---+$)/.test(l.value)))break;paragraph.push(content(l.value,l.offset));i++}out+='<p>'+paragraph.join('<br>')+'</p>';
  }return out;
 }

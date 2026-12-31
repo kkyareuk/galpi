@@ -1,6 +1,6 @@
 import {selectedEffect,selectionOffsets,restoreSelection} from './editor-selection.js';
 import {FONT_PRESETS,EFFECTS,cleanMarks,remapMarks,clearMarks,formatText} from './text-tools.js';
-import {renderManuscript,escapeHTML as esc,typography} from './manuscript.js';
+import {normalizePaste,renderManuscript,escapeHTML as esc,typography} from './manuscript.js';
 import {serializeEditor} from './rich-editor.js';
 import {imageData} from './media.js';
 let worker,job=0;const jobs=new Map();
@@ -59,7 +59,7 @@ export function mountEditor(root,b,c,{changed,flush,saveState,toast,openDialog,u
  bindInput(rich,sync);
  rich.onpaste=e=>{
   e.preventDefault();
-  const value=e.clipboardData.getData('text/plain');
+  const value=normalizePaste(e.clipboardData.getData('text/plain'));
   if(c.text.length+value.length>180000)return toast('회차당 최대 18만 자입니다.');
   // Most engines dispatch input synchronously, some omit it.
   const before=inputRevision;
