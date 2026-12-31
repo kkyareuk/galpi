@@ -136,3 +136,20 @@ test('cover gallery preserves the original until saving, and lists all 34 choice
  assert.ok($('.detail img').src.endsWith('levi-1.jpg'));
  dom.window.close();
 });
+
+test('light and dark cover palettes use contrasting text and respect the cover hue',()=>{
+ const pale=model.bannerPalette([248,227,202,255,240,212,197,255]);
+ assert.equal(pale.ink,'#29221f');
+ assert.equal(model.bannerPalette([4,20,70,255]).ink,'#fff');
+ const rgb=pale.background.match(/\d+/g).map(Number);
+ assert.ok(rgb[0]>rgb[2]);
+});
+test('Moonlit keeps the existing install identity and ships all icon files',()=>{
+ const manifest=JSON.parse(fs.readFileSync(new URL('../dist/manifest.webmanifest',import.meta.url)));
+ assert.equal(manifest.short_name,'문릿');
+ assert.equal(manifest.id,'./');
+ for(const icon of manifest.icons){
+  const png=fs.readFileSync(new URL('../dist/'+icon.src,import.meta.url));
+  assert.equal(png.readUInt32BE(16)+'x'+png.readUInt32BE(20),icon.sizes);
+ }
+});
