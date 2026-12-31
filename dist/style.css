@@ -2,11 +2,11 @@
 @font-face{font-family:"KoPubWorld Batang";src:url("fonts/KoPubWorld-Batang-Medium.woff2") format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"KoPubWorld Dotum";src:url("fonts/KoPubWorld-Dotum-Medium.woff2") format("woff2");font-weight:400;font-display:swap}
 
-@font-face{font-family:"Moonlit Hangul";src:url("fonts/KoPubWorld-Dotum-Medium.woff2") format("woff2");font-display:swap;unicode-range:U+C5E9,U+C9D2}
-:root{--paper:#ffffff;--white:#fff;--ink:#182132;--muted:#657083;--line:#e4e8ee;--soft:#f4f7fb;--desk:#f5f7fa;--accent:#076762;--serif:'KoPubWorld Batang','Nanum Myeongjo',Georgia,serif;--reading-font:var(--serif);color-scheme:only light}
+@font-face{font-family:"Galpi Hangul";src:url("fonts/KoPubWorld-Dotum-Medium.woff2") format("woff2");font-display:swap;unicode-range:U+C5E9,U+C9D2,U+C820}
+:root{--paper:#ffffff;--white:#fff;--ink:#182132;--muted:#657083;--line:#e4e8ee;--soft:#f4f7fb;--desk:#f5f7fa;--accent:#1265ce;--serif:'KoPubWorld Batang','Nanum Myeongjo',Georgia,serif;--reading-font:var(--serif);color-scheme:only light}
 html{scrollbar-gutter:stable;overscroll-behavior-y:none;scroll-behavior:auto}
 *{box-sizing:border-box}
-body{overscroll-behavior-y:none;margin:0;background:var(--paper);color:var(--ink);font:14px/1.65 'Moonlit Hangul',system-ui,'Nanum Gothic',sans-serif}
+body{overscroll-behavior-y:none;margin:0;background:var(--paper);color:var(--ink);font:14px/1.65 'Galpi Hangul',system-ui,'Nanum Gothic',sans-serif}
 button,input,textarea,select{font:inherit;color:inherit}
 button,a{touch-action:manipulation}
 button{cursor:pointer}
@@ -19,8 +19,8 @@ header{border-bottom:1px solid var(--line);background:var(--paper)}
 .mast,main{width:min(1120px,92%);margin:auto}
 .mast,.utilities,nav,nav a,.brand,.tools,.tabs,.shelf-bar,.series-head,.series-actions,.account{display:flex;align-items:center}
 .mast{height:72px;gap:clamp(16px,2.5vw,40px)}
-.brand{font:900 25px/1 system-ui,sans-serif;gap:8px;letter-spacing:-.065em;color:var(--ink)}
-.brand img{border-radius:25%;flex:none}
+.brand{font:900 26px/1 system-ui;gap:6px;letter-spacing:-.08em;color:var(--accent)}
+.brand svg{width:19px;flex:none}
 nav{height:100%;gap:clamp(14px,1.7vw,26px)}
 nav a{height:100%;gap:6px;font-weight:650;font-size:16px;white-space:nowrap;color:var(--muted)}
 nav a.active,nav a:hover,.brand:hover{color:var(--accent);text-decoration:none}
@@ -39,7 +39,7 @@ body:is(.reading,.editing) main{width:100%}
 @media(max-width:860px){
  .mast{height:54px;gap:8px}
  .brand{font-size:22px}
- .brand img{width:30px;height:30px}
+ .brand svg{width:16px}
  .utilities{gap:4px}
  .utilities #install-app{padding:5px 7px;font-size:11px}
  .account{display:none}

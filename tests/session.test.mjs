@@ -110,22 +110,23 @@ test('Korean midnight, daily vote guard and independent shelf ordering',()=>{
  for(const [mode,first] of [['rating',a],['manual',b],['votes',b]])assert.equal(model.rankBooks([a,b],mode)[0],first);
 });
 
-test('cover gallery preserves the original until saving, and lists 75 choices with stable IDs',async()=>{
+test('cover gallery preserves the original until saving, and lists 85 choices with stable IDs',async()=>{
  const {w,dom,auth,remote}=await boot('series/b');await auth({uid:'owner'});await remote();
  const $=s=>w.document.querySelector(s);
  $('#edit-series').click();$('#browse-jackets').click();
- assert.equal(w.document.querySelectorAll('[data-jacket]').length,75);
+ assert.equal(w.document.querySelectorAll('[data-jacket]').length,85);
+ assert.match($('[data-jacket="zen-0"]').closest('details').textContent,/젠짒/);
  assert.match($('[data-jacket="ether-0"]').closest('details').textContent,/엩짒/);
  const cache=fs.readFileSync(new URL("../dist/sw.js",import.meta.url),"utf8");
- for(const id of ['kuro','varis','levi','rolan','ether']){
-  for(let i=0;i<({kuro:53,varis:6,levi:3,rolan:1,ether:6})[id];i++){
+ for(const id of ['kuro','varis','levi','rolan','ether','zen']){
+  for(let i=0;i<({kuro:55,varis:6,levi:3,rolan:1,ether:10,zen:4})[id];i++){
    const src=$('[data-jacket="'+id+'-'+i+'"] img').getAttribute('src');
    assert.ok(cache.includes(src));
    assert.equal(src,'./covers/'+id+'-'+i+'.jpg');
    assert.ok(fs.statSync(new URL('../dist/'+src,import.meta.url)).size>10000);
   }
  }
- assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-51');
+ assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-53');
  for(const [i,name] of [[6,'아빠를 닮은 아이'],[8,'세이렌'],[10,'고양이손톱'],[11,'담담한 이별'],[13,'바닷가 예식'],[19,'가을의 종이새'],[27,'비 내리는 회랑'],[30,'서명하는 날'],[35,'등불 축제'],[37,'무대 뒤 두 사람'],[38,'첫 자수 수업'],[39,'저편의 수면'],[41,'1920년대의 당구장'],[50,'계획의 신과 바다의 여신'],[44, '마피아의 의뢰와 킬러'],[43, '촬영 사이의 두 사람'],[47, '야간 당번'],[46, '선장과 말단 선원'],[51, '도둑과 안드로이드'],[52, '설원의 비밀요원']]){
   assert.equal($('[data-jacket="kuro-'+i+'"]').textContent,name);
  }
@@ -150,9 +151,9 @@ test('light and dark cover palettes use contrasting text and respect the cover h
  const rgb=pale.background.match(/\d+/g).map(Number);
  assert.ok(rgb[0]>rgb[2]);
 });
-test('Moonlit keeps the existing install identity and ships all icon files',()=>{
+test('Galpi keeps the existing install identity and ships all icon files',()=>{
  const manifest=JSON.parse(fs.readFileSync(new URL('../dist/manifest.webmanifest',import.meta.url)));
- assert.equal(manifest.short_name,'문릿');
+ assert.equal(manifest.short_name,'갈피');
  assert.equal(manifest.id,'./');
  for(const icon of manifest.icons){
   const png=fs.readFileSync(new URL('../dist/'+icon.src,import.meta.url));
