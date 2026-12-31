@@ -12,25 +12,64 @@ const fontOptions=key=>Object.entries(FONT_PRESETS).map(([id,f])=>`<option value
 export function stepper(id,label,value,min,max,step,unit=''){return `<label class="number-control"><span>${label}</span><span class="stepper"><button type="button" data-step="${id}" data-delta="-${step}" aria-label="${label} 줄이기">−</button><input id="${id}" aria-label="${label}" type="number" min="${min}" max="${max}" step="${step}" value="${value}"><button type="button" data-step="${id}" data-delta="${step}" aria-label="${label} 늘리기">+</button></span><small>${unit}</small></label>`}
 export function bindSteppers(root){root.querySelectorAll('[data-step]').forEach(button=>button.onclick=()=>{const input=root.querySelector('#'+button.dataset.step);input.value=String(Math.max(+input.min,Math.min(+input.max,+(+input.value+ +button.dataset.delta).toFixed(2))));input.dispatchEvent(new Event('change'))})}
 export function setTypography(element,settings){const t=typography(settings);element.style.setProperty('--reader-size',t.size+'px');element.style.setProperty('--reader-line',t.line);element.style.setProperty('--reader-letter',t.letter+'px');element.style.setProperty('--paragraph-gap',t.paragraph+'em');element.style.setProperty('--paragraph-indent',t.indent+'em')}
-export function mountEditor(root,b,c,{changed,flush,saveState,toast,openDialog,uploadFont,openSettings}){
+export function mountEditor(root,b,c,{getNotes=()=>[],changed,flush,saveState,toast,openDialog,uploadFont,openSettings}){
  c.marks=cleanMarks(c.marks,c.text.length);c.layout=typography(c.layout);c.font=c.font||'kopub';
  // Plain manuscripts use the browser's native IME and caret. Keep formatted
  // chapters in the visual editor unless the author explicitly chooses source.
  const nativeEntry=()=>c.text.length>60000||(!c.marks.length&&!/(^|\n)(?:#{1,6} |:::|>|[-*+] |\d+\. |---|```)|[*_`]|~~|\]\(/.test(c.text));
  let source=nativeEntry(),range=null,revision=0,composing=null,importing=false;
  const $=s=>root.querySelector(s);
- root.innerHTML=`<div class="document-top"><a class="back" href="#series/${b.id}">← ${esc(b.title)}</a><span class="save-dot" title="자동 저장"></span><span id="draft-status">${c.draft?'임시저장 원고':'서재에 있는 회차'}</span><label class="adult-control"><input id="chapter-adult" type="checkbox" ${c.adult?'checked':''}>19</label><div class="document-actions"><button class="btn small" id="toggle-tools" aria-expanded="true" aria-controls="format-tools">서식 접기</button><a class="btn small" href="#read/${b.id}/${c.id}">미리보기</a><button class="btn small" id="save-now">임시저장</button><button class="btn small primary" id="publish-chapter">${c.draft?"서재에 올리기":"변경 저장"}</button></div></div>
+ root.innerHTML=`<div class="writing-bar"><div class="document-top"><a class="back" href="#series/${b.id}">← ${esc(b.title)}</a><span class="save-dot" title="자동 저장"></span><span id="draft-status">${c.draft?'임시저장 원고':'서재에 있는 회차'}</span><button class="btn small" id="compare" aria-pressed="false">필사 대조</button><label class="adult-control"><input id="chapter-adult" type="checkbox" ${c.adult?'checked':''}>19</label><div class="document-actions"><button class="btn small" id="toggle-tools" aria-expanded="true" aria-controls="format-tools">서식 접기</button><a class="btn small" href="#read/${b.id}/${c.id}">미리보기</a><button class="btn small" id="save-now">임시저장</button><button class="btn small primary" id="publish-chapter">${c.draft?"서재에 올리기":"변경 저장"}</button></div></div>
  <div class="document-tools" id="format-tools"><div class="format-toolbar"><div class="primary-tools"><button id="undo-edit" aria-label="실행 취소">↶</button><button id="redo-edit" aria-label="다시 실행">↷</button><span class="toolbar-divider"></span><select id="chapter-font" aria-label="글꼴">${fontOptions(c.font)}</select><button id="own-font" title="폰트 파일 추가">＋ 폰트</button>${stepper('doc-size','크기',c.layout.size,12,36,1,'px')}<span class="toolbar-divider"></span><button data-format="bold" aria-label="굵게"><b>B</b></button><button data-format="italic" aria-label="기울임"><i>I</i></button><button data-format="underline" aria-label="밑줄"><u>U</u></button><button data-format="strike" aria-label="취소선"><s>S</s></button><label class="color-control" title="글자색">A<input type="color" id="text-color" aria-label="글자색" value="#333333"></label><span class="toolbar-divider"></span>${['left','center','right'].map((align,i)=>'<button data-align="'+align+'" aria-label="'+['왼쪽 정렬','가운데 정렬','오른쪽 정렬'][i]+'" title="'+['왼쪽 정렬','가운데 정렬','오른쪽 정렬'][i]+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 13h18M'+(align==='right'?9:align==='center'?6:3)+' 9h12M'+(align==='right'?9:align==='center'?6:3)+' 17h12"/></svg></button>').join('')}<button id="insert-dialogue" title="인물 대사 삽입">인물 대사</button><button id="clear-format">서식 지우기</button><button id="layout-toggle" aria-expanded="false">문서 설정</button><button id="paper-theme">화면 설정</button><button id="import-text">파일 가져오기</button></div><div class="effect-tools" id="effects" hidden><span class="effect-label">문장 효과</span>${Object.entries(EFFECTS).filter(([id])=>id!=='none').map(([id,name])=>'<button class="effect-button" data-effect="'+id+'" aria-label="'+name+' 효과" title="'+name+' · 다시 누르면 해제" aria-pressed="false"><span aria-hidden="true">'+({tremble:'≋',float:'↟',pulse:'◉',fade:'◐',neon:'N',glow:'✧',glitch:'G̸'}[id])+'</span><small>'+name+'</small></button>').join('')}<select id="effect-strength" aria-label="효과 강도"><option value="1">약하게</option><option value="2">보통</option><option value="3">강하게</option></select></div></div>
  <div id="layout-panel" class="layout-panel" hidden><label>문서 너비 <select id="page-width"><option value="640">A5</option><option value="800">A4</option><option value="1000">넓게</option></select></label>${stepper('page-padding','좌우 여백',c.padding??60,16,120,8,'px')}${stepper('doc-line','행간',c.layout.line,1,2.5,.1,'배')}${stepper('doc-letter','자간',c.layout.letter,-2,5,.1,'px')}${stepper('doc-paragraph','문단 간격',c.layout.paragraph,0,3,.1,'em')}${stepper('doc-indent','들여쓰기',c.layout.indent,0,4,.5,'em')}<button class="btn small" id="layout-reset">기본값</button></div>
  <div class="document-mode"><button class="text-btn" id="effects-toggle" aria-expanded="false" aria-controls="effects">문장 효과 ▾</button><button id="mode-rich" class="text-btn">서식 편집</button><button id="mode-source" class="text-btn">바로 쓰기</button><button id="markdown-help" class="text-btn">문법 안내</button><span id="selection-info">본문을 선택해 서식을 적용하세요.</span></div></div>
- <div class="block-actions"><span id="block-label">문단을 누르면 이동하거나 삭제할 수 있어요.</span><button id="block-up" title="문단 위로 이동">↑ 위로</button><button id="block-down" title="문단 아래로 이동">↓ 아래로</button><button id="block-delete">문단 삭제</button></div><div class="document-desk"><section class="document-sheet"><input id="chapter-title" autocomplete="off" autocorrect="off" autocapitalize="off" class="editor-title" aria-label="회차 제목" spellcheck="false" maxlength="100" value="${esc(c.title)}"><div class="manuscript-area"><button type="button" class="block-handle" draggable="true" aria-label="문단 선택 및 드래그 이동" hidden>⠿</button><div id="rich-manuscript" autocomplete="off" autocorrect="off" autocapitalize="off" class="document-content rich-editor" contenteditable="true" role="textbox" aria-label="소설 원고" aria-multiline="true" spellcheck="false"></div></div><textarea id="source-manuscript" autocomplete="off" autocorrect="off" autocapitalize="off" class="editor-body" aria-label="마크다운 원문" maxlength="180000" spellcheck="false"></textarea></section></div><div class="editor-stats"><span id="char-count" class="toolbar-count"></span><span id="no-space"></span><span id="editor-note"></span></div>`;
- const rich=$('#rich-manuscript'),text=$('#source-manuscript'),sheet=$('.document-sheet');text.value=c.text;
+ <div class="block-actions"><span id="block-label">문단을 누르면 이동하거나 삭제할 수 있어요.</span><button id="block-up" title="문단 위로 이동">↑ 위로</button><button id="block-down" title="문단 아래로 이동">↓ 아래로</button><button id="block-delete">문단 삭제</button></div></div><div class="document-desk">
+ <section hidden class="document-sheet reference"><select class="editor-title" id="reference-title" aria-label="필사본 선택"></select>
+ <textarea class="editor-body" id="reference-text" readonly aria-label="필사본"></textarea><div class="document-content" id="reference-rich" hidden></div></section>
+ <section class="document-sheet draft-sheet"><input id="chapter-title" autocomplete="off" autocorrect="off" autocapitalize="off" class="editor-title" aria-label="회차 제목" spellcheck="false" maxlength="100" value="${esc(c.title)}"><div class="manuscript-area"><button type="button" class="block-handle" draggable="true" aria-label="문단 선택 및 드래그 이동" hidden>⠿</button><div id="rich-manuscript" autocomplete="off" autocorrect="off" autocapitalize="off" class="document-content rich-editor" contenteditable="true" role="textbox" aria-label="소설 원고" aria-multiline="true" spellcheck="false"></div></div><textarea id="source-manuscript" autocomplete="off" autocorrect="off" autocapitalize="off" class="editor-body" aria-label="마크다운 원문" maxlength="180000" spellcheck="false"></textarea></section></div><div class="editor-stats"><span id="char-count" class="toolbar-count"></span><span id="no-space"></span><span id="editor-note"></span></div>`;
+ const rich=$('#rich-manuscript'),text=$('#source-manuscript'),sheet=$('.draft-sheet');text.value=c.text;
+ const desk=$('.document-desk'),ref=$('.reference'),picker=$('#reference-title'),compare=$('#compare');
+ let notes=[];
+ function showNote(){
+  const body=notes[+picker.value]?.text||'';
+  $('#reference-text').hidden=!source;$('#reference-rich').hidden=source;
+  if(source){$('#reference-text').value=body;fitCopy()}
+  else $('#reference-rich').innerHTML=renderManuscript(body,[],[],false);
+ }
+ picker.onchange=()=>{showNote();ref.scrollTop=0};
+ compare.onclick=()=>{
+  if(ref.hidden){
+   try{notes=getNotes().filter(n=>n.text.trim())}catch{return toast('필사본을 불러올 수 없어요.')}
+   if(!notes.length){openDialog('<h2>필사본이 없어요</h2><p>연습 노트에 글을 옮겨 적고 다시 열어 주세요.</p><div class="dialog-actions"><button class="btn" data-close>닫기</button><a class="btn primary" id="open-practice" href="#practice">연습 노트 열기</a></div>');document.querySelector("#open-practice").onclick=()=>document.querySelector("#modal").close();return}
+   picker.innerHTML=notes.map((n,i)=>'<option value="'+i+'">'+esc([n.title||'제목 없는 필사',n.source].filter(Boolean).join(' · '))+'</option>').join('');
+   showNote();
+  }
+  const split=ref.hidden;
+  const pos=split?Math.max(0,$('.writing-bar').offsetHeight-sheet.getBoundingClientRect().top):sheet.scrollTop;
+  ref.hidden=!split;desk.classList.toggle('split',split);
+  compare.setAttribute('aria-pressed',String(split));compare.textContent=split?'대조 닫기':'필사 대조';
+  fit();
+  if(split){window.scrollTo(0,0);sheet.scrollTop=pos}
+  else window.scrollTo(0,pos);
+ };
+ if(typeof ResizeObserver!=='undefined'){
+  const head=$('.writing-bar'),measure=new ResizeObserver(()=>{
+   if(!root.contains(head))return measure.disconnect();
+   desk.style.setProperty('--head-height',head.offsetHeight+'px');
+  });
+  measure.observe(head);
+ }
  const count=()=>{const visible=c.text.replace(/^:::dialogue [a-zA-Z0-9-]+\n/gm,'').replace(/^:::\s*$/gm,'');$('#char-count').textContent=Array.from(visible).length.toLocaleString()+' 자';$('#no-space').textContent='공백 제외 '+Array.from(visible.replace(/\s/g,'')).length.toLocaleString()+'자'};
  const save=()=>{changed();count();$('#draft-status').textContent='저장 중…'};
- const styles=()=>{setTypography(sheet,c.layout);sheet.style.setProperty('--reading-font',FONT_PRESETS[c.font]?.family||FONT_PRESETS.serif.family);sheet.style.setProperty('--page-padding',(c.padding??60)+'px');sheet.style.maxWidth=(c.width||800)+'px';sheet.style.textAlign=c.align||'left';root.querySelectorAll('[data-align]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.align===(c.align||'left'))))};
+ const styles=()=>{setTypography(sheet,c.layout);sheet.style.setProperty('--reading-font',FONT_PRESETS[c.font]?.family||FONT_PRESETS.serif.family);sheet.style.setProperty('--page-padding',(c.padding??60)+'px');sheet.style.maxWidth=(c.width||800)+'px';sheet.style.textAlign=c.align||'left';ref.style.cssText=sheet.style.cssText;if(!ref.hidden)fit();root.querySelectorAll('[data-align]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.align===(c.align||'left'))))};
  const render=async()=>{const rev=++revision;rich.setAttribute('aria-busy','true');rich.contentEditable='false';try{const html=await manuscriptJob({type:'render',text:c.text,marks:c.marks,characters:b.characters||[],markdown:true});if(rev===revision&&root.contains(rich)){rich.innerHTML=html||'<p><br></p>';prepareBlocks();rich.removeAttribute('aria-busy');rich.contentEditable='true'}}catch(e){rich.contentEditable='true';rich.removeAttribute('aria-busy');toast(e.message)}};
- const fit=()=>{if(source&&root.contains(text)){text.style.height='auto';text.style.height=text.scrollHeight+'px'}};
- const mode=async next=>{source=next;range=null;text.hidden=!source;rich.hidden=source;rich.parentElement.hidden=source;$('#mode-rich').classList.toggle('selected',!source);$('#mode-source').classList.toggle('selected',source);$('#editor-note').textContent=source?'마크다운 지원 · 서식 편집에서 효과 확인':'서식이 적용된 문서에서 바로 편집합니다.';$('.block-actions').hidden=true;if(source){text.value=c.text;fit()}else await render()};
+ const fitCopy=()=>{
+  if(ref.hidden||!source)return;
+  const field=$('#reference-text');
+  field.style.height='auto';field.style.height=field.scrollHeight+'px';
+ };
+ const fit=()=>{fitCopy();if(source&&root.contains(text)){text.style.height='auto';text.style.height=text.scrollHeight+'px'}};
+ const mode=async next=>{source=next;if(!ref.hidden)showNote();range=null;text.hidden=!source;rich.hidden=source;rich.parentElement.hidden=source;$('#mode-rich').classList.toggle('selected',!source);$('#mode-source').classList.toggle('selected',source);$('#editor-note').textContent=source?'마크다운 지원 · 서식 편집에서 효과 확인':'서식이 적용된 문서에서 바로 편집합니다.';$('.block-actions').hidden=true;if(source){text.value=c.text;fit()}else await render()};
  const snapshot=()=>({text:c.text,marks:structuredClone(c.marks)});let history=[snapshot()],historyIndex=0;
  const checkpoint=()=>{if(history[historyIndex]?.text===c.text&&JSON.stringify(history[historyIndex]?.marks)===JSON.stringify(c.marks))return;history=history.slice(0,historyIndex+1);history.push(snapshot());if(history.length>30)history.shift();historyIndex=history.length-1};
  const effectState=()=>{if(!source)return selectedEffect(rich,range);const {start,end}=selection();if(start===end)return 'none';const edges=[start,...c.marks.flatMap(m=>[m.start,m.end]).filter(n=>n>start&&n<end),end].sort((a,b)=>a-b);const values=edges.slice(0,-1).map((n,i)=>Object.assign({},...c.marks.filter(m=>m.start<=n&&m.end>=edges[i+1]).map(m=>m.attrs)).effect||'none');return values.every(v=>v===values[0])?values[0]:'mixed'};
@@ -145,6 +184,7 @@ export function mountEditor(root,b,c,{changed,flush,saveState,toast,openDialog,u
  for(const direction of ['up','down'])$('#block-'+direction).onclick=()=>{if(!activeBlock)return;const sibling=direction==='up'?activeBlock.previousElementSibling:activeBlock.nextElementSibling;if(sibling){rich.insertBefore(activeBlock,direction==='up'?sibling:sibling.nextSibling);range=null;sync();pointAt(activeBlock)}};
  $('#block-delete').onclick=()=>{if(!activeBlock)return;activeBlock.remove();range=null;selectBlock(null);sync();if(!rich.children.length)rich.innerHTML='<p><br></p>';prepareBlocks()};
  styles();count();mode(source);
+ document.fonts?.ready.then(()=>{if(root.contains(sheet))fit()});
  if(typeof ResizeObserver!=='undefined'){
   let width=sheet.clientWidth;
   const ro=new ResizeObserver(()=>{if(!root.contains(text))return ro.disconnect();if(width!==sheet.clientWidth){width=sheet.clientWidth;fit()}});

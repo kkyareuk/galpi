@@ -70,3 +70,22 @@ test('paste, compose at the first character, then edit source and title without 
  assert.equal(c.title,'한글 제목');
  dom.window.close();
 });
+
+test('copy shelf preserves previous notes, raw paragraph breaks and separate accounts',async t=>{
+ const {mountPractice,references}=await import('../dist/practice.js');
+ const dom=new JSDOM('<main></main>',{url:'https://galpi.test'}),w=dom.window;
+ const root=w.document.querySelector('main'),q=s=>root.querySelector(s);
+ w.scrollTo=()=>{};
+ for(const [k,v] of Object.entries({window:w,localStorage:w.localStorage})){
+  const old=globalThis[k];globalThis[k]=v;
+  t.after(()=>{if(old===undefined)delete globalThis[k];else globalThis[k]=old});
+ }
+ w.localStorage.setItem('galpi-practice-v2-a',JSON.stringify({history:[{text:'예전 글',title:'연습'}]}));
+ const open=()=>mountPractice(root,{owner:'a',toast:assert.fail});
+ open();q('#new-copy').click();
+ const body='한 문장.\n\n다음 문단. <script>';
+ const text=q('textarea');text.value=body;text.dispatchEvent(new w.Event('input'));
+ open();q('[data-note]').click();assert.equal(q('textarea').value,body);
+ assert.equal(references('a')[1].text,'예전 글');assert.deepEqual(references('b'),[]);
+ dom.window.close();
+});

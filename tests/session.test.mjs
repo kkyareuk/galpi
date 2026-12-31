@@ -187,3 +187,28 @@ test('multiple tags, duel, custom shortlist and trash restoration',async()=>{
  $('#settings').click();$('#trash').click();$('[data-recover]').click();await settle();$('#modal').close();
  assert.equal($$('.book-card').length,3);dom.window.close();
 });
+
+test('a full round shows every title and TOP 3 persists only three daily votes',async t=>{
+ const {w,dom,auth,remote}=await boot();t.after(()=>dom.window.close());
+ await auth({uid:'owner'});await remote();
+ const $=s=>w.document.querySelector(s),all=s=>Array.from(w.document.querySelectorAll(s));
+ const settle=async()=>{for(let i=0;i<10;i++)await tick()};
+ for(let i=1;i<6;i++){
+  $('#new-series').click();$('#series-form').elements.title.value='작품 '+i;$('#save-series').click();await settle();
+  w.location.hash='library';await settle();
+ }
+ w.location.hash='vote';await settle();
+ const seen=new Set();
+ for(let i=0;i<3;i++){
+  for(const el of all('[data-pick] strong'))seen.add(el.textContent);
+  if(i<2)$('#shuffle').click();
+ }
+ assert.equal(seen.size,6);
+ $('#top-tab').click();const rows=all('[data-top]');
+ rows[0].click();rows[1].click();assert.ok($('#send-three').disabled);
+ rows[2].click();rows[0].click();assert.ok($('#send-three').disabled);
+ rows[3].click();$('#send-three').click();await settle();
+ w.location.hash='library';await settle();w.location.hash='vote';await settle();
+ assert.equal(all('.standings span').filter(x=>x.textContent.includes('오늘 선택')).length,3);
+ $('#top-tab').click();assert.equal(all('[data-top]').length,3);
+});
