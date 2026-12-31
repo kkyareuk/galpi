@@ -110,19 +110,22 @@ test('Korean midnight, daily vote guard and independent shelf ordering',()=>{
  for(const [mode,first] of [['rating',a],['manual',b],['votes',b]])assert.equal(model.rankBooks([a,b],mode)[0],first);
 });
 
-test('cover gallery preserves the original until saving, and lists 90 choices with stable IDs',async()=>{
+test('cover gallery preserves the original until saving, and lists 94 choices with stable IDs',async()=>{
  const {w,dom,auth,remote}=await boot('series/b');await auth({uid:'owner'});await remote();
  const $=s=>w.document.querySelector(s);
- $('#edit-series').click();$('#browse-jackets').click();
- assert.equal(w.document.querySelectorAll('[data-jacket]').length,90);
- for(const [id,title] of Object.entries({'kuro-55':'바닷가의 입맞춤','varis-6':'부채 뒤의 키스','rolan-1':'마탑의 입맞춤','levi-3':'빗속의 키스','ether-10':'예배당의 입맞춤','zen-0':'첫 키스'})){
+ $('#edit-series').click();
+ assert.ok([...w.document.querySelectorAll('[data-tag]')].some(tag=>tag.textContent==='베단'));
+ $('#browse-jackets').click();
+ assert.equal(w.document.querySelectorAll('[data-jacket]').length,94);
+ for(const [id,title] of Object.entries({'kuro-55':'바닷가의 입맞춤','varis-6':'부채 뒤의 키스','rolan-1':'마탑의 입맞춤','levi-3':'빗속의 키스','ether-10':'예배당의 입맞춤','zen-0':'첫 키스','bedan-0':'철창 너머','bedan-1':'복구 작전 회의','bedan-2':'마법과 검','bedan-3':'발코니의 입맞춤'})){
   assert.equal($('[data-jacket="'+id+'"]').textContent,title);
  }
  assert.match($('[data-jacket="zen-0"]').closest('details').textContent,/젠짒/);
+ assert.match($('[data-jacket="bedan-0"]').closest('details').textContent,/베단/);
  assert.match($('[data-jacket="ether-0"]').closest('details').textContent,/엩짒/);
  const cache=fs.readFileSync(new URL("../dist/sw.js",import.meta.url),"utf8");
- for(const id of ['kuro','varis','levi','rolan','ether','zen']){
-  for(let i=0;i<({kuro:56,varis:7,levi:4,rolan:2,ether:11,zen:4})[id];i++){
+ for(const id of ['kuro','varis','levi','rolan','ether','zen','bedan']){
+  for(let i=0;i<({kuro:56,varis:7,levi:4,rolan:2,ether:11,zen:4,bedan:4})[id];i++){
    const src=$('[data-jacket="'+id+'-'+i+'"] img').getAttribute('src');
    assert.ok(cache.includes(src));
    assert.equal(src,'./covers/'+id+'-'+i+'.jpg');
