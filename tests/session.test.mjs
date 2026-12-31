@@ -110,13 +110,16 @@ test('Korean midnight, daily vote guard and independent shelf ordering',()=>{
  for(const [mode,first] of [['rating',a],['manual',b],['votes',b]])assert.equal(model.rankBooks([a,b],mode)[0],first);
 });
 
-test('cover gallery preserves the original until saving, and lists 94 choices with stable IDs',async()=>{
+test('cover gallery preserves the original until saving, and lists 105 choices with stable IDs',async()=>{
  const {w,dom,auth,remote}=await boot('series/b');await auth({uid:'owner'});await remote();
  const $=s=>w.document.querySelector(s);
  $('#edit-series').click();
  assert.ok([...w.document.querySelectorAll('[data-tag]')].some(tag=>tag.textContent==='베단'));
  $('#browse-jackets').click();
- assert.equal(w.document.querySelectorAll('[data-jacket]').length,94);
+ assert.equal(w.document.querySelectorAll('[data-jacket]').length,105);
+ for(const [id,title] of Object.entries({'kuro-56': '검지만 한 네리네', 'kuro-57': '영국의 일요일', 'kuro-58': '새로 온 사모님', 'bedan-4': '천막 속 체스', 'bedan-5': '가면무도회의 왈츠', 'bedan-6': '소나기를 피하는 법', 'bedan-7': '새벽의 외투', 'ether-11': '누아르의 두 킬러', 'ether-12': '교수와 회장', 'ether-13': '대천사와 악마', 'ether-14': '마지막 숨'})){
+  assert.equal($('[data-jacket="'+id+'"]').textContent,title);
+ }
  for(const [id,title] of Object.entries({'kuro-55':'바닷가의 입맞춤','varis-6':'부채 뒤의 키스','rolan-1':'마탑의 입맞춤','levi-3':'빗속의 키스','ether-10':'예배당의 입맞춤','zen-0':'첫 키스','bedan-0':'철창 너머','bedan-1':'복구 작전 회의','bedan-2':'마법과 검','bedan-3':'발코니의 입맞춤'})){
   assert.equal($('[data-jacket="'+id+'"]').textContent,title);
  }
@@ -125,14 +128,14 @@ test('cover gallery preserves the original until saving, and lists 94 choices wi
  assert.match($('[data-jacket="ether-0"]').closest('details').textContent,/엩짒/);
  const cache=fs.readFileSync(new URL("../dist/sw.js",import.meta.url),"utf8");
  for(const id of ['kuro','varis','levi','rolan','ether','zen','bedan']){
-  for(let i=0;i<({kuro:56,varis:7,levi:4,rolan:2,ether:11,zen:4,bedan:4})[id];i++){
+  for(let i=0;i<({kuro:59,varis:7,levi:4,rolan:2,ether:15,zen:4,bedan:8})[id];i++){
    const src=$('[data-jacket="'+id+'-'+i+'"] img').getAttribute('src');
    assert.ok(cache.includes(src));
    assert.equal(src,'./covers/'+id+'-'+i+'.jpg');
    assert.ok(fs.statSync(new URL('../dist/'+src,import.meta.url)).size>10000);
   }
  }
- assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-55');
+ assert.equal($('details[open] [data-jacket]').dataset.jacket,'kuro-56');
  for(const [i,name] of [[6,'아빠를 닮은 아이'],[8,'세이렌'],[10,'고양이손톱'],[11,'담담한 이별'],[13,'바닷가 예식'],[19,'가을의 종이새'],[27,'비 내리는 회랑'],[30,'서명하는 날'],[35,'등불 축제'],[37,'무대 뒤 두 사람'],[38,'첫 자수 수업'],[39,'저편의 수면'],[41,'1920년대의 당구장'],[50,'계획의 신과 바다의 여신'],[44, '마피아의 의뢰와 킬러'],[43, '촬영 사이의 두 사람'],[47, '야간 당번'],[46, '선장과 말단 선원'],[51, '도둑과 안드로이드'],[52, '설원의 비밀요원']]){
   assert.equal($('[data-jacket="kuro-'+i+'"]').textContent,name);
  }
