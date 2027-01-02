@@ -176,6 +176,8 @@ test('multiple tags, duel, custom shortlist and trash restoration',async()=>{
  const settle=async()=>{for(let i=0;i<10;i++)await tick()};
  $('#edit-series').click();$('[data-tag="1"]').click();$('#save-series').click();await settle();
  w.location.hash='worlds';await settle();assert.equal($$('[data-couple]').length,2);
+ assert.equal($$('.pair-shelf .book-rail .book-card').length,2);
+ assert.deepEqual(Array.from($$('.book-rail .rank'),el=>el.textContent),['1','1']);
  $('[data-couple="리바안테"]').click();await settle();assert.ok($('.book-card'));
  for(const title of ['둘','셋']){
   $('#new-series').click();$('#series-form').elements.title.value=title;$('#save-series').click();await settle();
@@ -221,4 +223,29 @@ test('a full round shows every title and TOP 3 persists only three daily votes',
  w.location.hash='library';await settle();w.location.hash='vote';await settle();
  assert.equal(all('.standings span').filter(x=>x.textContent.includes('오늘 선택')).length,3);
  $('#top-tab').click();assert.equal(all('[data-top]').length,3);
+});
+
+test('series keywords round trip, filter ranking, search and remove',async()=>{
+ const {w,dom,auth,remote}=await boot('series/b');
+ try{
+  await auth({uid:'owner'});await remote();
+  const $=s=>w.document.querySelector(s);
+  const settle=async()=>{for(let i=0;i<10;i++)await tick()};
+  $('#edit-series').click();
+  $('[name=keywords]').value='#재회， #AU #재회 au';
+  $('#save-series').click();await settle();
+  assert.equal(w.document.querySelectorAll('[data-related]').length,2);
+  $('[data-related="재회"]').click();await settle();
+  assert.ok($('[data-keyword="재회"][aria-pressed=true]'));
+  assert.equal($('.book-rail .rank').textContent,'1');
+  $('.book-rail .book-card').click();await settle();$('#edit-series').click();
+  assert.equal($('[name=keywords]').value,'#재회 #AU');
+  $('[data-word="재회"]').click();$('#save-series').click();await settle();
+  assert.equal($('[data-related="재회"]'),null);
+  w.location.hash='library';await settle();
+  for(const [term,found] of [['#재회',false],['#au',true]]){
+   $('#search').value=term;$('#search').dispatchEvent(new w.Event('input'));
+   assert.equal(!!$('.book-card'),found);
+  }
+ }finally{dom.window.close()}
 });
