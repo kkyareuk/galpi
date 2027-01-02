@@ -183,11 +183,14 @@ test('multiple tags, duel, custom shortlist and trash restoration',async()=>{
   $('#new-series').click();$('#series-form').elements.title.value=title;$('#save-series').click();await settle();
   w.location.hash='library';await settle();
  }
- w.location.hash='vote';await settle();assert.equal($$('[data-pick]').length,2);
+ w.location.hash='vote';await settle();$('#duel-tab').click();assert.equal($$('[data-pick]').length,2);
  $('#choose-pool').click();$('.pool-item input:not(:checked)').click();$('#start-match').click();
  assert.equal($$('[data-pick]').length,3);$('[data-pick]').click();await settle();
  assert.match($('.standings').textContent,/오늘 선택 · 1표/);
  $('#shuffle').click();assert.equal($$('[data-pick]').length,2);
+ $('#top-tab').click();assert.equal($$('[data-top]').length,3);
+ $$('[data-top]').forEach(el=>el.click());$('#send-three').click();await settle();
+ assert.equal($$('.top-results a').length,3);assert.match($('.standings').textContent,/2표/);
  w.location.hash='series/b';await settle();$('[data-delete-chapter]').click();$('#confirm-chapter-delete').click();await settle();
  assert.equal($('.chapter-trash'),null);$('#settings').click();$('#trash').click();$('[data-recover]').click();await settle();
  $('#modal').close();assert.ok($('[data-delete-chapter]'));
@@ -210,6 +213,7 @@ test('a full round shows every title and TOP 3 persists only three daily votes',
   w.location.hash='library';await settle();
  }
  w.location.hash='vote';await settle();
+ assert.equal(all('[data-top]').length,6);$('#duel-tab').click();
  const seen=new Set();
  for(let i=0;i<3;i++){
   for(const el of all('[data-pick] strong'))seen.add(el.textContent);
@@ -222,7 +226,17 @@ test('a full round shows every title and TOP 3 persists only three daily votes',
  rows[3].click();$('#send-three').click();await settle();
  w.location.hash='library';await settle();w.location.hash='vote';await settle();
  assert.equal(all('.standings span').filter(x=>x.textContent.includes('오늘 선택')).length,3);
- $('#top-tab').click();assert.equal(all('[data-top]').length,3);
+ assert.equal(all('[data-top]').length,0);
+ assert.equal(all('.top-results a').length,3);
+ assert.equal($('#send-three'),null);
+ $('#duel-tab').click();assert.equal(all('[data-pick]').length,2);
+ $('#top-tab').click();assert.equal(all('[data-top]').length,0);
+ const RealDate=w.Date;
+ w.voteDay=()=>model.voteDay(new w.Date());
+ w.Date=class extends RealDate{constructor(...args){super(...(args.length?args:[RealDate.now()+86400000]))}static now(){return RealDate.now()+86400000}};
+ w.location.hash='library';await settle();w.location.hash='vote';await settle();
+ assert.equal(all('[data-top]').length,6);
+ assert.equal(all('.standings span').filter(x=>x.textContent.includes('오늘 선택')).length,0);
 });
 
 test('series keywords round trip, filter ranking, search and remove',async()=>{

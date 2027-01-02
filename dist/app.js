@@ -82,7 +82,7 @@ function cover(b){
 function actual(){return displayed().filter(b=>!b.sample)}
 function displayed(){return books.filter(b=>!b.deleted&&!b.purged)}
 async function initDB(){db=await new Promise((resolve,reject)=>{const r=indexedDB.open('galpi-library',2);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('books'))r.result.createObjectStore('books',{keyPath:'key'});if(!r.result.objectStoreNames.contains('fonts'))r.result.createObjectStore('fonts')};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});await loadLocal()}
-async function localRecords(){return new Promise((res,rej)=>{const r=db.transaction('books').objectStore('books').getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function localRecords(){return new Promise((res,rej)=>{const r=db.transaction('books').objectStore('books').getAll();r.onsuccess=()=>res(r.result.filter(row=>row.book));r.onerror=()=>rej(r.error)})}
 async function loadLocal(){const key=user?.uid||offlineOwner||'guest';const all=await localRecords();books=all.filter(b=>b.owner===key).map(b=>b.book)}
 function putLocal(b,owner=user?.uid||offlineOwner||'guest'){const promise=new Promise((res,rej)=>{const t=db.transaction('books','readwrite');t.objectStore('books').put({key:owner+':'+b.id,owner,book:structuredClone(b)});t.oncomplete=res;t.onerror=()=>rej(t.error)});localWrites.add(promise);promise.finally(()=>localWrites.delete(promise)).catch(()=>{});return promise}
 function recordDirty(b,ch){dirty.set(b.id+':'+(ch?.id||''),{b:{...b,chapters:b.chapters.map(c=>({id:c.id}))},ch:ch?structuredClone(ch):null,owner:user?.uid});}
@@ -483,9 +483,14 @@ function applyPrefs(){
  if(page==='read'&&currentChapter&&$('.reader')){const chapter=currentChapter,reader=$('.reader');setTypography(reader,prefs.readerOverride?prefs:chapter.layout);reader.style.setProperty('--page-padding',(chapter.padding??60)+'px');reader.style.maxWidth=(chapter.width||800)+'px';reader.style.textAlign=chapter.align||'left';const font=prefs.font&&prefs.font!=='author'?prefs.font:chapter.font||'kopub';reader.style.setProperty('--reading-font',FONT_PRESETS[font]?.family||FONT_PRESETS.kopub.family);$('.reader-text')?.classList.toggle('font-override',!!prefs.font&&prefs.font!=='author')}
  localStorage.setItem('galpi-prefs',JSON.stringify(prefs));
 }
+let midnightTimer;
 function ballot(){
  const all=rankBooks(actual(),'votes');
- let candidates=[],winner=null,top=false,chosen=[];
+ const ownerId=shelfOwner(),day=voteDay(),receiptKey=['daily-top3',ownerId];
+ let completed=books.some(b=>b.topDay===day);
+ let candidates=[],winner=null,top=true,chosen=[],saving=false;
+ const tomorrow=Date.parse(day+'T00:00:00+09:00')+86400000;
+ midnightTimer=setTimeout(()=>{if(page==='vote')route()},Math.max(1,tomorrow-Date.now()+50));
  const key='moonlit-draw-'+shelfOwner();
  let history;
  try{history=JSON.parse(sessionStorage.getItem(key))}catch{}
@@ -500,16 +505,25 @@ function ballot(){
   return pair;
  }
  async function submitThree(){
-  if(!requireWriter()||chosen.length!==3||chosen.some(b=>!books.includes(b)||b.lastVote===voteDay()))return;
-  const owner=user.uid,day=voteDay();
-  const updated=chosen.map(b=>{const row={...b,updated:Date.now()};voteOnce(row,day);return row});
+  if(saving||completed||!requireWriter()||chosen.length!==3)return;
+  if(user.uid!==ownerId||day!==voteDay()||chosen.some(b=>!actual().includes(b)))return route();
+  const owner=user.uid;
+  saving=true;
+  const updated=chosen.map(b=>({...b,updated:Date.now(),topDay:day,votes:shelfData(b).votes+1}));
   $$('.ballot button').forEach(x=>x.disabled=true);
   try{
+   // Serialize the daily receipt and all three increments across tabs.
    const write=new Promise((resolve,reject)=>{
-    const tx=db.transaction('books','readwrite');
+    const tx=db.transaction('books','readwrite'),store=tx.objectStore('books');
     tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
-    try{for(const book of updated)tx.objectStore('books').put({key:owner+':'+book.id,owner,book})}
-    catch(error){tx.abort();reject(error)}
+    const check=store.get(receiptKey);
+    check.onsuccess=()=>{
+     if(check.result?.day===day){completed=true;tx.abort();return}
+     try{
+      store.put({key:receiptKey,day});
+      for(const book of updated)store.put({key:owner+':'+book.id,owner,book});
+     }catch{tx.abort()}
+    };
    });
    localWrites.add(write);
    try{await write}finally{localWrites.delete(write)}
@@ -517,44 +531,50 @@ function ballot(){
    updated.forEach((row,i)=>{Object.assign(chosen[i],row);recordDirty(chosen[i])});
    clearTimeout(cloudTimer);cloudTimer=setTimeout(syncDirty,1800);
    toast('세 작품에 한 표씩 반영했어요.');
-   chosen=[];candidates=[];winner=null;top=false;
-  }catch{toast('투표를 저장하지 못했어요. 다시 시도해 주세요.')}
+   completed=true;chosen=[];scrollTo(0,0);
+  }catch{if(completed){await loadLocal();return route()}toast('투표를 저장하지 못했어요. 다시 시도해 주세요.')}finally{saving=false}
   if(page==='vote'&&owner===user?.uid)draw();
  }
 
  function draw(){
   const available=all.filter(b=>b.lastVote!==voteDay());
-  if(!winner&&!candidates.length&&available.length>=2){
+  if(!top&&!winner&&!candidates.length&&available.length>=2){
    candidates=deal(available);
   }
   const duel=candidates.length===2;
   const heading=winner?'오늘의 선택':available.length<2?(all.length<2?'두 작품부터 투표할 수 있어요':'오늘의 투표를 마쳤어요'):'지금 더 읽고 싶은 작품은?';
   const choice=(b,i)=>`<button type="button" data-pick="${i}" aria-label="${esc(b.title)}에 투표">${cover(b)}<strong>${esc(b.title)}</strong><small>${esc(pairsOf(b).join(' · '))}</small></button>`;
   $('#app').innerHTML=`<section class="ballot">
-   <div class="tabs vote-tabs"><button id="duel-tab" aria-pressed="${!top}">두 작품 대결</button><button id="top-tab" aria-pressed="${top}">TOP 3 투표</button></div>
-   <h1>${top?'지금 읽고 싶은 세 작품은?':heading}</h1>
-   <p>작품마다 하루 한 표 · 한국 시간 자정에 다시 투표할 수 있어요.</p>
+   <div class="tabs vote-tabs"><button id="top-tab" aria-pressed="${top}">오늘의 TOP 3</button><button id="duel-tab" aria-pressed="${!top}">두 작품 대결</button></div>
+   <h1>${top?(completed?'오늘의 TOP 3 투표 완료':'오늘의 세 작품을 골라 주세요'):heading}</h1>
+   <p>${top?(completed?'한국 시간 자정부터 다시 투표할 수 있어요.':'하루 한 번, 세 작품에 한 표씩 · 한국 시간 자정 기준'):'대결은 TOP 3와 별개로 작품마다 하루 한 표씩 줄 수 있어요.'}</p>
    ${top?`<div class="trio">
-    ${available.length<3?'<p>오늘 투표할 수 있는 작품이 세 편 이상 필요해요.</p>':available.map((b,i)=>`<button class="pool-item" data-top="${i}" aria-pressed="${chosen.includes(b)}">${cover(b)}<strong>${esc(b.title)}</strong><span>${chosen.includes(b)?'✓':'＋'}</span></button>`).join('')}
-    ${available.length>=3?`<button class="btn primary" id="send-three" ${chosen.length===3?'':'disabled'}>세 작품에 투표하기 · ${chosen.length}/3</button>`:''}</div>`:
+    ${completed?`<div class="top-results">${all.filter(b=>b.topDay===day).map(b=>`<a href="#series/${esc(b.id)}">${cover(b)}<strong>${esc(b.title)}</strong></a>`).join('')}</div>`:
+    all.length<3?'<p>서재에 작품이 세 편 이상 있어야 투표할 수 있어요. <a href="#library">서재 열기</a></p>':
+    `<div class="top-grid">${all.map((b,i)=>`<button data-top="${i}" aria-pressed="${chosen.includes(b)}">${cover(b)}<span class="pick-mark" aria-hidden="true">${glyph('M5 12l5 5L19 7')}</span><strong>${esc(b.title)}</strong><small>${esc(pairsOf(b).join(' · '))}</small></button>`).join('')}</div>
+    <div class="top-actions"><button class="btn primary" id="send-three" aria-live="polite" disabled>세 작품에 투표하기 · 0/3</button></div>`}</div>`:
     winner?`<a class="winner" href="#series/${winner.id}">${cover(winner)}<strong>${esc(winner.title)}</strong>작품 보기 ›</a>`:
     available.length>=2?`<div class="match ${duel?'duel':''}">${candidates.map(choice).join(duel?'<b aria-hidden="true">VS</b>':'')}</div>`:
     '<a class="btn" href="#library">내 서재로</a>'}
    ${!top&&available.length>=2?`<div class="ballot-tools"><button class="btn" id="choose-pool">후보 고르기</button>
    ${winner||available.length>2||!duel?`<button class="btn primary" id="shuffle">${winner?'다음 대결':'다른 두 작품'}</button>`:''}</div>`:''}
-   ${all.length?`<section class="standings"><h2>누적 득표</h2>${rankBooks(all,'votes').map((b,i)=>`<a href="#series/${b.id}"><b>${i+1}</b>${cover(b)}<strong>${esc(b.title)}</strong><span>${b.lastVote===voteDay()?'오늘 선택 · ':''}${shelfData(b).votes}표</span></a>`).join('')}</section>`:''}
+   ${all.length?`<section class="standings"><h2>누적 득표</h2>${rankBooks(all,'votes').map((b,i)=>`<a href="#series/${b.id}"><b>${i+1}</b>${cover(b)}<strong>${esc(b.title)}</strong><span>${(top?b.topDay:b.lastVote)===day?'오늘 선택 · ':''}${shelfData(b).votes}표</span></a>`).join('')}</section>`:''}
   </section>`;
-  $('#top-tab').onclick=()=>{top=true;draw()};
-  $('#duel-tab').onclick=()=>{top=false;chosen=[];draw()};
+  $('#top-tab').onclick=()=>{if(!top){top=true;draw()}};
+  $('#duel-tab').onclick=()=>{if(top){top=false;draw()}};
+  function refresh(){
+   const submit=$('#send-three');if(!submit)return;
+   submit.disabled=chosen.length!==3;
+   submit.textContent='세 작품에 투표하기 · '+chosen.length+'/3';
+  }
+  refresh();
   $$('[data-top]').forEach(el=>el.onclick=()=>{
-   const b=available[+el.dataset.top];
+   const b=all[+el.dataset.top];
    if(chosen.includes(b))chosen=chosen.filter(x=>x!==b);
    else if(chosen.length<3)chosen.push(b);
    else return toast('먼저 선택한 작품을 해제해 주세요.');
    el.setAttribute('aria-pressed',String(chosen.includes(b)));
-   el.querySelector('span').textContent=chosen.includes(b)?'✓':'＋';
-   $('#send-three').disabled=chosen.length!==3;
-   $('#send-three').textContent='세 작품에 투표하기 · '+chosen.length+'/3';
+   refresh();
   });
   $('#send-three')?.addEventListener('click',submitThree);
   $('#shuffle')?.addEventListener('click',()=>{candidates=deal(available);winner=null;draw()});
@@ -577,6 +597,12 @@ function ballot(){
    if(page==='vote'&&books.includes(b)){draw();scrollTo(0,0)}
   });
  }
+ const check=db.transaction('books').objectStore('books').get(receiptKey);
+ check.onsuccess=()=>{
+  if(!saving&&!completed&&check.result?.day===day&&page==='vote'&&ownerId===shelfOwner()&&day===voteDay()){
+   completed=true;draw();
+  }
+ };
  draw();
 }
 let shelfObserver;
@@ -664,10 +690,10 @@ function paperSettings(){
  openDialog('<h2>종이 질감</h2>'+paperPicker(prefs.paper)+'<p>선택한 종이를 읽기와 편집에 함께 적용합니다.</p><div class="dialog-actions"><button class="btn primary" data-close>닫기</button></div>');
  $('#modal .paper-picker').open=true;bindPaperPicker($('#modal'),prefs,applyPrefs);
 }
-function settings(){openDialog(`<h2>설정</h2>${paperPicker(prefs.paper)}<p>갈피 v0.23.0 · 개인 서재</p><button class="btn small" id="check-update">업데이트 확인</button><p>${user?'Google 계정: '+esc(user.email):'기기에 보관된 원고를 읽고 있습니다. 작성·수정할 때는 Google 로그인이 필요합니다.'}</p><div class="notice">${user?'내 계정의 원고만 불러옵니다. 화면 위에서 클라우드 저장 상태를 확인할 수 있어요.':'마지막으로 열었던 서재를 이 기기에서 바로 읽습니다. 로그인 전에 쓴 원고는 기기 보관 원고 확인에서 백업할 수 있습니다.'}</div><div class="actions"><button class="btn" id="google-action">${user?'로그아웃':'Google로 로그인'}</button><button class="btn" id="storage-check">기기 보관 원고 확인</button><button class="btn" id="backup">원고 백업</button><button class="btn" id="trash">휴지통</button><button class="btn" id="restore">백업 가져오기</button></div><p style="margin-top:20px">회차당 최대 18만 자 · 자동 저장 0.6초<br>책갈피와 읽기 위치, 글꼴 설정은 이 기기에 보관합니다.</p><p><a href="fonts/LICENSE-KoPub.md" target="_blank">KoPubWorld 서체 이용 약관</a> · 문화체육관광부 / 한국출판인회의</p><div class="dialog-actions"><button class="btn primary" data-close>닫기</button></div>`);bindPaperPicker($('#modal'),prefs,applyPrefs);$('#check-update').onclick=async()=>{await flush();await checkForUpdate(toast)};$('#google-action').onclick=async()=>{if(!user){await login();$('#modal').close();return}await flush();if(user){if(dirty.size&&!confirm('아직 클라우드에 저장되지 않은 원고가 있어요. 기기에는 보관됩니다. 로그아웃할까요?'))return;explicitLogout=true;localStorage.removeItem('galpi-last-owner');await firebase.signOut(firebase.auth)}else await login();$('#modal').close()};$('#storage-check').onclick=inspectStoredBooks;$('#trash').onclick=trash;$('#backup').onclick=()=>exportBooks();$('#restore').onclick=()=>{if(!requireWriter())return;const input=document.createElement('input');input.type='file';input.accept='.json';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>30000000)throw Error();const data=JSON.parse(await file.text());if(data.format!=='galpi'||!Array.isArray(data.books))throw Error();const groupIds=new Map();const clean=data.books.map(b=>{if(typeof b.title!=='string'||typeof b.couple!=='string'||typeof b.au!=='string'||!Array.isArray(b.chapters))throw Error();const collection=cleanCollection(b.collection);if(collection){if(!groupIds.has(collection.id))groupIds.set(collection.id,uid());collection.id=groupIds.get(collection.id)}return {...shelfData(b),collection,id:uid(),title:b.title.slice(0,80),couple:tags(b.couple).join(', '),au:b.au.slice(0,50),description:String(b.description||'').slice(0,500),ai:b.ai===true,cover:safeImage(b.cover),characters:Array.isArray(b.characters)?b.characters.slice(0,6).filter(p=>/^[a-zA-Z0-9-]+$/.test(p.id)).map(p=>({id:p.id,name:String(p.name||'인물').slice(0,30),photo:safeImage(p.photo)})):[],color:(colors.includes(b.color)||jackets.has(b.color))?b.color:'sage',symbol:symbols.includes(b.symbol)?b.symbol:'❧',status:['연재 중','완결','잠시 쉬는 중'].includes(b.status)?b.status:'연재 중',updated:Date.now(),chapters:b.chapters.filter(c=>!c.purged).map(c=>{if(typeof c.text!=='string'||c.text.length>180000||typeof c.title!=='string')throw Error();return {draft:c.draft===true,adult:c.adult===true,deleted:c.deleted===true,id:uid(),title:c.title.slice(0,100),text:c.text,font:FONT_PRESETS[c.font]?c.font:'serif',marks:cleanMarks(c.marks,c.text.length),layout:typography(c.layout),width:[640,800,1000].includes(c.width)?c.width:800,padding:Math.max(16,Math.min(120,Number(c.padding)||60)),align:['left','center','right'].includes(c.align)?c.align:'left',updated:Date.now()}})}});for(const b of clean){books.push(b);await saveBook(b);for(const c of b.chapters)if(user)recordDirty(b,c)}await syncDirty();$('#modal').close();route();toast(clean.length+'개 시리즈를 새 사본으로 가져왔어요.')}catch{toast('갈피 백업 파일인지 확인해 주세요. 회차는 최대 18만 자입니다.')}};input.click()}}
+function settings(){openDialog(`<h2>설정</h2>${paperPicker(prefs.paper)}<p>갈피 v0.24.0 · 개인 서재</p><button class="btn small" id="check-update">업데이트 확인</button><p>${user?'Google 계정: '+esc(user.email):'기기에 보관된 원고를 읽고 있습니다. 작성·수정할 때는 Google 로그인이 필요합니다.'}</p><div class="notice">${user?'내 계정의 원고만 불러옵니다. 화면 위에서 클라우드 저장 상태를 확인할 수 있어요.':'마지막으로 열었던 서재를 이 기기에서 바로 읽습니다. 로그인 전에 쓴 원고는 기기 보관 원고 확인에서 백업할 수 있습니다.'}</div><div class="actions"><button class="btn" id="google-action">${user?'로그아웃':'Google로 로그인'}</button><button class="btn" id="storage-check">기기 보관 원고 확인</button><button class="btn" id="backup">원고 백업</button><button class="btn" id="trash">휴지통</button><button class="btn" id="restore">백업 가져오기</button></div><p style="margin-top:20px">회차당 최대 18만 자 · 자동 저장 0.6초<br>책갈피와 읽기 위치, 글꼴 설정은 이 기기에 보관합니다.</p><p><a href="fonts/LICENSE-KoPub.md" target="_blank">KoPubWorld 서체 이용 약관</a> · 문화체육관광부 / 한국출판인회의</p><div class="dialog-actions"><button class="btn primary" data-close>닫기</button></div>`);bindPaperPicker($('#modal'),prefs,applyPrefs);$('#check-update').onclick=async()=>{await flush();await checkForUpdate(toast)};$('#google-action').onclick=async()=>{if(!user){await login();$('#modal').close();return}await flush();if(user){if(dirty.size&&!confirm('아직 클라우드에 저장되지 않은 원고가 있어요. 기기에는 보관됩니다. 로그아웃할까요?'))return;explicitLogout=true;localStorage.removeItem('galpi-last-owner');await firebase.signOut(firebase.auth)}else await login();$('#modal').close()};$('#storage-check').onclick=inspectStoredBooks;$('#trash').onclick=trash;$('#backup').onclick=()=>exportBooks();$('#restore').onclick=()=>{if(!requireWriter())return;const input=document.createElement('input');input.type='file';input.accept='.json';input.onchange=async()=>{const file=input.files[0];if(!file)return;try{if(file.size>30000000)throw Error();const data=JSON.parse(await file.text());if(data.format!=='galpi'||!Array.isArray(data.books))throw Error();const groupIds=new Map();const clean=data.books.map(b=>{if(typeof b.title!=='string'||typeof b.couple!=='string'||typeof b.au!=='string'||!Array.isArray(b.chapters))throw Error();const collection=cleanCollection(b.collection);if(collection){if(!groupIds.has(collection.id))groupIds.set(collection.id,uid());collection.id=groupIds.get(collection.id)}return {...shelfData(b),collection,id:uid(),title:b.title.slice(0,80),couple:tags(b.couple).join(', '),au:b.au.slice(0,50),description:String(b.description||'').slice(0,500),ai:b.ai===true,cover:safeImage(b.cover),characters:Array.isArray(b.characters)?b.characters.slice(0,6).filter(p=>/^[a-zA-Z0-9-]+$/.test(p.id)).map(p=>({id:p.id,name:String(p.name||'인물').slice(0,30),photo:safeImage(p.photo)})):[],color:(colors.includes(b.color)||jackets.has(b.color))?b.color:'sage',symbol:symbols.includes(b.symbol)?b.symbol:'❧',status:['연재 중','완결','잠시 쉬는 중'].includes(b.status)?b.status:'연재 중',updated:Date.now(),chapters:b.chapters.filter(c=>!c.purged).map(c=>{if(typeof c.text!=='string'||c.text.length>180000||typeof c.title!=='string')throw Error();return {draft:c.draft===true,adult:c.adult===true,deleted:c.deleted===true,id:uid(),title:c.title.slice(0,100),text:c.text,font:FONT_PRESETS[c.font]?c.font:'serif',marks:cleanMarks(c.marks,c.text.length),layout:typography(c.layout),width:[640,800,1000].includes(c.width)?c.width:800,padding:Math.max(16,Math.min(120,Number(c.padding)||60)),align:['left','center','right'].includes(c.align)?c.align:'left',updated:Date.now()}})}});for(const b of clean){books.push(b);await saveBook(b);for(const c of b.chapters)if(user)recordDirty(b,c)}await syncDirty();$('#modal').close();route();toast(clean.length+'개 시리즈를 새 사본으로 가져왔어요.')}catch{toast('갈피 백업 파일인지 확인해 주세요. 회차는 최대 18만 자입니다.')}};input.click()}}
 let routeSequence=0;
 if('scrollRestoration' in history)history.scrollRestoration='manual';
-async function route(){commitPosition();writerViewBlocked=false;const seq=++routeSequence;await flush();if(seq!==routeSequence)return;const [next,bid,cid]=location.hash.slice(1).split('/');const resume=resumeTarget===location.hash.slice(1);resumeTarget=null;shelfObserver?.disconnect();page=next||'library';document.body.dataset.page=page;currentBook=displayed().find(b=>b.id===bid);currentChapter=liveChapters(currentBook||{chapters:[]}).find(c=>c.id===cid);document.body.classList.toggle('reading',page==='read');applyPrefs();document.body.classList.toggle('editing',page==='edit');$$('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===page||a.dataset.nav==='library'&&['series','read'].includes(page)||a.dataset.nav==='writing'&&page==='edit'));scrollTo(0,0);if(['series','read','edit'].includes(page)&&(!currentBook||(page!=='series'&&!currentChapter))){$('#app').innerHTML='<div class="empty">이 이야기를 찾을 수 없어요.<br><a href="#library">서재로 돌아가기 →</a></div>';return}if(page==='series')series(currentBook);else if(page==='edit')edit(currentBook,currentChapter);else if(page==='read')read(currentBook,currentChapter,resume?Number(localStorage.getItem(positionKey(bid+'/'+cid)))||0:0);else if(page==='vote')ballot();else if(page==='worlds')worlds();else if(page==='writing')writing();else if(page==='bookmarks')bookmarks();else if(page==='practice')practice();else library()}
+async function route(){commitPosition();writerViewBlocked=false;const seq=++routeSequence;await flush();if(seq!==routeSequence)return;const [next,bid,cid]=location.hash.slice(1).split('/');const resume=resumeTarget===location.hash.slice(1);resumeTarget=null;clearTimeout(midnightTimer);shelfObserver?.disconnect();page=next||'library';document.body.dataset.page=page;currentBook=displayed().find(b=>b.id===bid);currentChapter=liveChapters(currentBook||{chapters:[]}).find(c=>c.id===cid);document.body.classList.toggle('reading',page==='read');applyPrefs();document.body.classList.toggle('editing',page==='edit');$$('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===page||a.dataset.nav==='library'&&['series','read'].includes(page)||a.dataset.nav==='writing'&&page==='edit'));scrollTo(0,0);if(['series','read','edit'].includes(page)&&(!currentBook||(page!=='series'&&!currentChapter))){$('#app').innerHTML='<div class="empty">이 이야기를 찾을 수 없어요.<br><a href="#library">서재로 돌아가기 →</a></div>';return}if(page==='series')series(currentBook);else if(page==='edit')edit(currentBook,currentChapter);else if(page==='read')read(currentBook,currentChapter,resume?Number(localStorage.getItem(positionKey(bid+'/'+cid)))||0:0);else if(page==='vote')ballot();else if(page==='worlds')worlds();else if(page==='writing')writing();else if(page==='bookmarks')bookmarks();else if(page==='practice')practice();else library()}
 $('#account').onclick=()=>user?settings():login();$('#settings').onclick=settings;window.addEventListener('hashchange',route);let scrollTimer,pendingPosition;
 function commitPosition(){
  clearTimeout(scrollTimer);
